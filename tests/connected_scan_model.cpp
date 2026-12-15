@@ -63,7 +63,7 @@ static std::vector<Step> buildDisconnectedScanPlan() {
     std::vector<Step> plan;
     for (const ScanChannel& channel : kScanChannels)
         plan.push_back({Phase::Dwell, channel.channel,
-                        channel.active ? 55U : 110U, channel.active});
+                        110U, channel.active});
     return plan;
 }
 
@@ -116,7 +116,7 @@ int main() {
     unsigned disconnectedProbeCount = 0;
     for (const Step& step : disconnected) {
         assert(step.phase == Phase::Dwell);
-        assert(step.durationMs == (step.sendsProbe ? 55U : 110U));
+        assert(step.durationMs == 110U);
         disconnectedProbeCount += step.sendsProbe ? 1U : 0U;
     }
     assert(disconnectedProbeCount == 20U);

@@ -56,21 +56,27 @@ private:
 struct BaAgreementModel {
     bool active = false;
     uint8_t token = 0;
+    uint16_t startSeq = 0;
+    uint16_t headSeq = 0;
     uint16_t window = 0;
     uint16_t timeout = 0;
     uint32_t starts = 0;
     uint32_t retries = 0;
     uint32_t stops = 0;
 
-    void request(uint8_t newToken, uint16_t newWindow, uint16_t newTimeout) {
-        if (active && token == newToken && window == newWindow &&
-            timeout == newTimeout) {
+    void request(uint8_t newToken, uint16_t newStartSeq, uint16_t newWindow,
+                 uint16_t newTimeout) {
+        const uint16_t maskedStart = newStartSeq & 0x0fff;
+        if (active && token == newToken && startSeq == maskedStart &&
+            window == newWindow && timeout == newTimeout) {
             retries++;
             return;
         }
         if (active) stops++;
         active = true;
         token = newToken;
+        startSeq = maskedStart;
+        headSeq = maskedStart;
         window = newWindow;
         timeout = newTimeout;
         starts++;
@@ -104,12 +110,20 @@ int main() {
     assert((shifted.output == std::vector<uint16_t>{12, 13, 14, 15}));
 
     BaAgreementModel agreement;
-    agreement.request(7, 64, 0);
-    agreement.request(7, 64, 0); // management retry, not a new session
+    agreement.request(7, 100, 64, 0);
+    agreement.headSeq = 1529;
+    agreement.request(7, 100, 64, 0); // management retry, not a new session
     assert(agreement.starts == 1);
     assert(agreement.retries == 1);
     assert(agreement.stops == 0);
-    agreement.request(8, 64, 0);
+    assert(agreement.headSeq == 1529);
+    // Reused dialog token with a new starting sequence number must replace
+    // the old reorder window instead of dropping frames as duplicates.
+    agreement.request(7, 362, 64, 0);
     assert(agreement.starts == 2);
     assert(agreement.stops == 1);
+    assert(agreement.headSeq == 362);
+    agreement.request(8, 362, 64, 0);
+    assert(agreement.starts == 3);
+    assert(agreement.stops == 2);
 }

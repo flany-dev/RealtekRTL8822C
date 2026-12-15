@@ -255,6 +255,12 @@ test: debug release privacy-check format-check dma-cache-policy-check compatibil
 	$(CXX) -std=c++14 -Wall -Wextra -Wpedantic -Werror \
 		tests/wmm_edca_model.cpp -o build/Tests/wmm_edca_model
 	build/Tests/wmm_edca_model
+	$(CXX) -std=c++14 -Wall -Wextra -Wpedantic -Werror \
+		tests/coex_policy_model.cpp -o build/Tests/coex_policy_model
+	build/Tests/coex_policy_model
+	$(CXX) -std=c++14 -Wall -Wextra -Wpedantic -Werror \
+		tests/interrupt_selection_model.cpp -o build/Tests/interrupt_selection_model
+	build/Tests/interrupt_selection_model
 	$(CXX) -std=c++14 -Wall -Wextra -Wpedantic -Werror -Iinclude src/RtwRegulatoryPolicy.cpp tests/regulatory_policy_model.cpp -o build/Tests/regulatory_policy_model
 	build/Tests/regulatory_policy_model
 	$(CXX) -std=c++14 -Wall -Wextra -Wpedantic -Werror \

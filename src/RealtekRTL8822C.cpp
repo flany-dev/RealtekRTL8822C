@@ -364,6 +364,8 @@ private:
     // Interrupts
     IOWorkLoop* workLoop;
     IOInterruptEventSource* interruptSource;
+    int interruptSourceIndex;
+    bool interruptIsMsi;
     void handleInterrupt(OSObject* owner, IOInterruptEventSource* sender, int count);
     void rxPollTimerFired(OSObject* owner, IOTimerEventSource* sender);
     void restoreHardwareInterruptMasks();
@@ -524,6 +526,7 @@ private:
     struct RxBaSession {
         bool active;
         UInt8 dialogToken;
+        UInt16 startSeq;
         UInt16 headSeq;
         UInt16 windowSize;
         UInt16 timeoutTu;
@@ -828,7 +831,7 @@ private:
     void coexCfgGntFix(bool under5g, bool freerun = false);
     void coexPowerOnSetting();
     void coexInitHwConfig();
-    void coexUpdateBand(bool is5GHz, bool scanning = false);
+    void coexUpdateBand(bool is5GHz, bool scanning = false, bool publishDiagnostics = true);
     void coexPowerOffSetting();
 #if RTW_DEBUG
     void publishDebugCoexState();
@@ -1671,6 +1674,8 @@ bool RealtekRTL8822C::init(OSDictionary* dictionary) {
     netif = nullptr;
     workLoop = nullptr;
     interruptSource = nullptr;
+    interruptSourceIndex = -1;
+    interruptIsMsi = false;
 
     macAddress[0] = 0x00;
     macAddress[1] = 0x11;
@@ -1804,7 +1809,7 @@ bool RealtekRTL8822C::init(OSDictionary* dictionary) {
     for (UInt32 i = 0; i < kRtwScanChannelCount; i++) {
         scanControllerChannels[i].primary = kRtwScanChannels[i].channel;
         scanControllerChannels[i].activeProbe = kRtwScanChannels[i].active;
-        scanControllerChannels[i].dwellMs = kRtwScanChannels[i].active ? 55 : 110;
+        scanControllerChannels[i].dwellMs = 110;
     }
     memset(scanDirectedChannels, 0, sizeof(scanDirectedChannels));
     scanDirectedChannelCount = 0;
@@ -3978,7 +3983,7 @@ bool RealtekRTL8822C::setChannelHw(UInt32 channel, UInt32 flags, UInt8 bandwidth
         RTW_DEBUG_PROPERTY("Debug_Bandwidth_Hardware", bandwidthHw);
     }
 
-    coexUpdateBand(is5GHz, scanHardwareActive);
+    coexUpdateBand(is5GHz, scanHardwareActive, publishDiagnostics);
 
     // Linux rtw8822c_set_channel() returns immediately after BB/MAC/RF and
     // IGI programming. Scans provide their dwell with a timer instead of
@@ -4495,32 +4500,87 @@ bool RealtekRTL8822C::start(IOService* provider) {
         workLoop = getWorkLoop();
     }
     if (workLoop) {
-        int interruptType = 0;
-        if (pciDevice->getInterruptType(0, &interruptType) == kIOReturnSuccess) {
-            if (interruptType & kIOInterruptTypePCIMessaged) {
-                RTW_DEBUG_PROPERTY("Debug_MSI", "MSI automatically enabled by OS");
+        int firstMsiIndex = -1;
+        int firstLegacyIndex = -1;
+        for (int idx = 0; idx < 16; idx++) {
+            int interruptType = 0;
+            if (pciDevice->getInterruptType(idx, &interruptType) != kIOReturnSuccess) {
+                break;
+            }
+            if ((interruptType & kIOInterruptTypePCIMessaged) != 0) {
+                if (firstMsiIndex < 0) firstMsiIndex = idx;
             } else {
-                RTW_DEBUG_PROPERTY("Debug_MSI", "Using legacy pin interrupt");
+                if (firstLegacyIndex < 0) firstLegacyIndex = idx;
             }
         }
 
-        interruptSource = IOInterruptEventSource::interruptEventSource(
-            this,
-            OSMemberFunctionCast(IOInterruptEventAction, this, &RealtekRTL8822C::handleInterrupt),
-            pciDevice,
-            0
-        );
-        if (interruptSource && workLoop->addEventSource(interruptSource) == kIOReturnSuccess) {
+        int candidates[2] = {-1, -1};
+        bool candidateIsMsi[2] = {false, false};
+        int candidateCount = 0;
+        if (firstMsiIndex >= 0) {
+            candidates[candidateCount] = firstMsiIndex;
+            candidateIsMsi[candidateCount] = true;
+            candidateCount++;
+        }
+        if (firstLegacyIndex >= 0) {
+            candidates[candidateCount] = firstLegacyIndex;
+            candidateIsMsi[candidateCount] = false;
+            candidateCount++;
+        }
+        if (candidateCount == 0) {
+            candidates[0] = 0;
+            candidateIsMsi[0] = false;
+            candidateCount = 1;
+        }
+
+        for (int c = 0; c < candidateCount; c++) {
+            IOInterruptEventSource* candidateSource =
+                IOInterruptEventSource::interruptEventSource(
+                    this,
+                    OSMemberFunctionCast(IOInterruptEventAction, this,
+                                         &RealtekRTL8822C::handleInterrupt),
+                    pciDevice,
+                    candidates[c]
+                );
+            if (candidateSource &&
+                workLoop->addEventSource(candidateSource) == kIOReturnSuccess) {
+                interruptSource = candidateSource;
+                interruptSourceIndex = candidates[c];
+                interruptIsMsi = candidateIsMsi[c];
+                break;
+            }
+            if (candidateSource) {
+                candidateSource->release();
+                candidateSource = nullptr;
+            }
+        }
+
+        if (interruptSource) {
+#if RTW_DEBUG
+            char msiInfo[96];
+            if (interruptIsMsi) {
+                snprintf(msiInfo, sizeof(msiInfo),
+                         "Using MSI interrupt (index=%d)", interruptSourceIndex);
+            } else if (firstMsiIndex >= 0) {
+                snprintf(msiInfo, sizeof(msiInfo),
+                         "Using legacy pin interrupt (index=%d, msi-fallback)",
+                         interruptSourceIndex);
+            } else {
+                snprintf(msiInfo, sizeof(msiInfo),
+                         "Using legacy pin interrupt (index=%d)",
+                         interruptSourceIndex);
+            }
+            RTW_DEBUG_PROPERTY("Debug_MSI", msiInfo);
+#else
+            (void)interruptSourceIndex;
+            (void)interruptIsMsi;
+#endif
             // Hardware interrupts stay masked and the work-loop source stays
             // disabled until firmware, DMA, MAC, PHY and the interface are
             // fully initialized. This prevents ISR access to partial rings.
             RTW_DEBUG_PROPERTY("Debug_InterruptSource", "Setup OK; enable deferred until hardware ready");
         } else {
             RTW_DEBUG_PROPERTY("Debug_InterruptSource", "Setup Failed");
-            if (interruptSource) {
-                interruptSource->release();
-                interruptSource = nullptr;
-            }
             return failStart(provider, "Failed to create interrupt source",
                              "start:interrupt-source-failed");
         }
@@ -4826,7 +4886,6 @@ bool RealtekRTL8822C::start(IOService* provider) {
     if (!initMac())
         return failStart(provider, nullptr, "mac-initialization-failed");
     coexPowerOnSetting();
-    coexInitHwConfig();
 
     publishStartStage(14, "phy-initialization");
     if (!initPhy())
@@ -4911,6 +4970,8 @@ void RealtekRTL8822C::stop(IOService* provider) {
         interruptSource->release();
         interruptSource = nullptr;
     }
+    interruptSourceIndex = -1;
+    interruptIsMsi = false;
     if (scanTimer && workLoop) {
         scanTimer->cancelTimeout();
         workLoop->removeEventSource(scanTimer);
@@ -5312,7 +5373,6 @@ bool RealtekRTL8822C::resumeHardware() {
     if (!initMac()) return rollbackFailedResume("mac");
 
     coexPowerOnSetting();
-    coexInitHwConfig();
     if (!initPhy()) return rollbackFailedResume("phy");
     coexInitHwConfig();
     if (!setChannelHw(1, 0)) return rollbackFailedResume("channel-1");
@@ -9813,13 +9873,16 @@ bool RealtekRTL8822C::startRxBaSession(UInt8 tid, UInt8 dialogToken,
     if (tid >= RX_BA_TID_COUNT) return false;
     if (windowSize == 0) windowSize = RX_REORDER_MAX_WINDOW;
     if (windowSize > RX_REORDER_MAX_WINDOW) windowSize = RX_REORDER_MAX_WINDOW;
+    const UInt16 maskedStartSeq = startSeq & 0x0fff;
     RxBaSession& session = rxBa[tid];
     // APs may retry the same ADDBA Request until our response is observed.
     // A retry is idempotent: acknowledge it again without destroying the live
     // reorder window or manufacturing holes from already advanced sequence
-    // state. A genuinely new agreement replaces the old one without flushing
+    // state. A genuinely new agreement (including a reused dialog token with
+    // a new starting sequence number) replaces the old one without flushing
     // missing sequence numbers as delivered data.
     if (session.active && session.dialogToken == dialogToken &&
+        session.startSeq == maskedStartSeq &&
         session.windowSize == windowSize && session.timeoutTu == timeoutTu) {
         rxBaRetries++;
         return true;
@@ -9827,7 +9890,8 @@ bool RealtekRTL8822C::startRxBaSession(UInt8 tid, UInt8 dialogToken,
     stopRxBaSession(tid, false);
     session.active = true;
     session.dialogToken = dialogToken;
-    session.headSeq = startSeq & 0x0fff;
+    session.startSeq = maskedStartSeq;
+    session.headSeq = maskedStartSeq;
     session.windowSize = windowSize;
     session.timeoutTu = timeoutTu;
     session.buffered = 0;
@@ -10300,8 +10364,7 @@ UInt8 RealtekRTL8822C::buildDirectedScanChannels(const char* ssid,
                 RTL8822CScanController::Channel entry = {
                     kRtwScanChannels[index].channel,
                     kRtwScanChannels[index].active,
-                    static_cast<uint16_t>(
-                        kRtwScanChannels[index].active ? 55 : 110)
+                    110
                 };
                 if (count < 4) scanDirectedChannels[count++] = entry;
                 if (entry.activeProbe && count < 4)
@@ -10430,8 +10493,7 @@ void RealtekRTL8822C::startWakeReconnectScanIfNeeded() {
                 RTL8822CScanController::Channel entry = {
                     kRtwScanChannels[index].channel,
                     kRtwScanChannels[index].active,
-                    static_cast<uint16_t>(
-                        kRtwScanChannels[index].active ? 55 : 110)
+                    110
                 };
                 scanDirectedChannels[scanDirectedChannelCount++] = entry;
                 if (entry.activeProbe && scanDirectedChannelCount < 4)
@@ -10692,6 +10754,10 @@ bool RealtekRTL8822C::startConnectedScan() {
     connectedScanHomeBandwidth = connected ? targetBandwidth : 0;
     connectedScanHomePrimaryIndex = connected ? targetPrimaryChannelIndex : 0;
     pruneScanResults(300000000000ULL);
+    for (UInt32 index = 0; index < kRtwScanChannelCount; index++) {
+        scanControllerChannels[index].dwellMs =
+            (connected && kRtwScanChannels[index].active) ? 55 : 110;
+    }
     const RTL8822CScanController::Channel* channels = scanControllerChannels;
     UInt32 count = kRtwScanChannelCount;
     if (scanDirectedChannelCount != 0) {
@@ -10921,8 +10987,9 @@ bool RealtekRTL8822C::scanControllerTuneChannel(
                                            APPLE80211_C_FLAG_2GHZ;
     write32(0x0608, (connectedScanOriginalRcr | 0x0fU) &
                     ~((1U << 6) | (1U << 7)));
-    if (scanController.mode() != RTL8822CScanController::Mode::Connected ||
-        channel.primary != connectedScanHomePrimary) {
+    bool tunedAway = scanController.mode() != RTL8822CScanController::Mode::Connected ||
+                     channel.primary != connectedScanHomePrimary;
+    if (tunedAway) {
         if (!setChannelHw(channel.primary, flags | APPLE80211_C_FLAG_20MHZ,
                           0, 0, true)) return false;
     }
@@ -10933,6 +11000,9 @@ bool RealtekRTL8822C::scanControllerTuneChannel(
         (scanController.mode() == RTL8822CScanController::Mode::Connected &&
          channel.primary == connectedScanHomePrimary) ||
         configure5GTxPower(channel.primary, channel.primary, 0, false);
+    if (txReady && tunedAway) {
+        IODelay(1000);
+    }
     return txReady;
 }
 
@@ -11544,6 +11614,7 @@ void RealtekRTL8822C::handleMgmtFrame(const UInt8* frame, UInt32 len) {
             if (negotiatedWindow > RX_REORDER_MAX_WINDOW) negotiatedWindow = RX_REORDER_MAX_WINDOW;
             bool retry = rxTid < RX_BA_TID_COUNT && rxBa[rxTid].active &&
                          rxBa[rxTid].dialogToken == frame[26] &&
+                         rxBa[rxTid].startSeq == (startSeq & 0x0fff) &&
                          rxBa[rxTid].windowSize == negotiatedWindow &&
                          rxBa[rxTid].timeoutTu == rxTimeout;
             bool accepted = startRxBaSession(rxTid, frame[26], startSeq,
@@ -12679,11 +12750,11 @@ void RealtekRTL8822C::coexSetCtrlOwner(bool wlControl) {
     UInt8 target = wlControl ? 1U : 0U;
     UInt8 current = (read8(0x0073) >> 2) & 0x01U;
     if (current != target && fWlgAtBtg) {
-        for (int i = 0; i < 60; i++) {
+        for (int i = 0; i < 20; i++) {
             bool btk = (coexReadScoreboard() & kCoexScbdBtRfk) != 0;
             bool wlk = (read8(0x049C) & 0x01U) != 0;
             if (!btk && !wlk) break;
-            IODelay(1000);
+            IOSleep(1);
         }
     }
     write8Mask(0x0073, 1U << 2, target);
@@ -12761,7 +12832,9 @@ void RealtekRTL8822C::coexCfgInit() {
     write8Mask(0x04C6, 1U << 5, 0U);
     write16Mask(0x0762, 1U << 12, 1U);
     write8Mask(0x04FC, 0x03U, 0x00U);
-    writeRfMask(1, 0x01, 0xFFFFFU, 0x40000U);
+    if (rfPathCount == 2) {
+        writeRfMask(1, 0x01, 0xFFFFFU, 0x40000U);
+    }
 }
 
 void RealtekRTL8822C::coexCfgGntDebug() {
@@ -12779,7 +12852,9 @@ void RealtekRTL8822C::coexCfgGntFix(bool under5g, bool freerun) {
     if (fShareAnt) {
         rf0x1 |= (1U << 13);
     }
-    writeRfMask(1, 0x01, 0xFFFFFU, rf0x1);
+    if (rfPathCount == 2) {
+        writeRfMask(1, 0x01, 0xFFFFFU, rf0x1);
+    }
 
     if (freerun) {
         write8Mask(0x1C32, 1U << 6, 0U);
@@ -12868,14 +12943,18 @@ void RealtekRTL8822C::coexInitHwConfig() {
 #endif
 }
 
-void RealtekRTL8822C::coexUpdateBand(bool is5GHz, bool scanning) {
+void RealtekRTL8822C::coexUpdateBand(bool is5GHz, bool scanning,
+                                     bool publishDiagnostics) {
+    (void)publishDiagnostics;
     if (!ioBase) return;
 
     if (!fBtCoexEnabled || fCoexStopDm) {
         coexSetAntPath(kCoexAntWifiOnly);
         coexCfgGntFix(is5GHz, false);
 #if RTW_DEBUG
-        publishDebugCoexState();
+        if (publishDiagnostics) {
+            publishDebugCoexState();
+        }
 #endif
         return;
     }
@@ -12883,6 +12962,7 @@ void RealtekRTL8822C::coexUpdateBand(bool is5GHz, bool scanning) {
     bool wlConnected = (connState == CONN_STATE_CONNECTED);
     bool wlActive = wlConnected || fCoexConnecting || scanning;
 
+    coexSetWlPriMask(kCoexWlPriRxCck, (wlConnected && !is5GHz) ? 1U : 0U);
     coexWriteScoreboard(kCoexScbdActive | kCoexScbdOnoff, true);
     coexWriteScoreboard(kCoexScbdScan, scanning || fCoexConnecting);
     coexWriteScoreboard(kCoexScbdWlBusy, wlConnected);
@@ -12909,7 +12989,9 @@ void RealtekRTL8822C::coexUpdateBand(bool is5GHz, bool scanning) {
     }
 
 #if RTW_DEBUG
-    publishDebugCoexState();
+    if (publishDiagnostics) {
+        publishDebugCoexState();
+    }
 #endif
 }
 
@@ -12944,7 +13026,8 @@ void RealtekRTL8822C::publishDebugCoexState() {
              (unsigned int)read32(0x06CC), (unsigned int)read32(0x1860),
              (unsigned int)read32(0x4160), read8(0x1CA7),
              (unsigned int)read32(0x1C38),
-             (unsigned int)readRfMask(1, 0x01, 0xFFFFFU),
+             (unsigned int)(rfPathCount == 2 ?
+                            readRfMask(1, 0x01, 0xFFFFFU) : 0U),
              (unsigned int)readLteCoexReg(0x38),
              (unsigned int)readLteCoexReg(0x54));
     RTW_DEBUG_PROPERTY("Debug_Coex_State", coexDb);

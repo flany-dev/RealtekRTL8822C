@@ -48,7 +48,7 @@ contexts must outlive an active scan transaction.
 `RealtekRTL8822C` owns the hardware-facing callbacks and all IOKit details:
 
 - PCI provider discovery, BAR/MMIO access, firmware, EFUSE, PHY/RF, channel
-  programming, coexistence baseline, and lifecycle power transitions;
+  programming, HW PTA / band-aware coexistence, and lifecycle power transitions;
 - DMA allocation, IOVA mapping, cache synchronization, descriptor memory, and
   MMIO doorbells;
 - BEQ, H2CQ, RX ring, and MGMTQ adapter state;
@@ -112,7 +112,9 @@ means this document does not claim Skywalk support or runtime compatibility.
 
 ## Current validation boundary
 
-Host scan/MGMTQ models, profile separation, and build checks cover the core
+Host scan/MGMTQ/coex models, profile separation, and build checks cover the core
 contracts alongside the hardware acceptance procedure in
-`docs/HARDWARE_ACCEPTANCE.md`. Bluetooth remains audit-only and the WLAN-only
-coexistence baseline remains in force.
+`docs/HARDWARE_ACCEPTANCE.md`. The driver configures Linux-aligned static HW
+PTA and band-aware BT coexistence from EFUSE while releasing control when Wi-Fi
+is disabled or suspended; dynamic TDMA and Bluetooth profile tracking remain
+unimplemented.

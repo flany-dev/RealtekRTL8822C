@@ -157,6 +157,38 @@ static const IOOptionBits kRtwDmaPayloadMemoryOptions =
     kIOMemoryPhysicallyContiguous;
 static const UInt64 kRtwRecentScanMaxAgeNs = 10000000000ULL;
 
+namespace {
+enum CoexSetAntPhase : UInt8 {
+    kCoexAntInit = 0,
+    kCoexAntWifiOnly = 1,
+    kCoexAntWifiOff = 2,
+    kCoexAnt2G = 3,
+    kCoexAnt5G = 4,
+    kCoexAntPowerOn = 5,
+};
+
+enum CoexGntSetupState : UInt8 {
+    kCoexGntHwPta = 0x0,
+    kCoexGntSwLow = 0x1,
+    kCoexGntSwHigh = 0x3,
+};
+
+enum CoexScoreboardBits : UInt16 {
+    kCoexScbdActive = 0x0001U,
+    kCoexScbdOnoff = 0x0002U,
+    kCoexScbdScan = 0x0004U,
+    kCoexScbdBtRfk = 0x0020U,
+    kCoexScbdWlBusy = 0x0040U,
+};
+
+enum CoexWlPriBit : UInt8 {
+    kCoexWlPriTxRsp = 3,
+    kCoexWlPriTxBeacon = 4,
+    kCoexWlPriTxBeaconQ = 27,
+    kCoexWlPriRxCck = 28,
+};
+} // namespace
+
 // RTL8822C's upstream PCI PHY tables are intentionally empty today. Keep the
 // table-driven boundary local so a board-specific cut entry can be added
 // without changing startup policy or importing Linux implementation details.
@@ -724,6 +756,16 @@ private:
     UInt8 physEfuseMap[512];
     UInt8 logicalEfuseMap[768];
     UInt8 rfeOption;
+    UInt8 efuseRfBoardOption;
+    UInt8 efuseBtSetting;
+    bool fBtCoexEnabled;
+    bool fShareAnt;
+    bool fWlgAtBtg;
+    UInt16 fCoexScoreBoard;
+    bool fCoexBtDisabled;
+    bool fCoexStopDm;
+    bool fCoexHwInitialized;
+    bool fCoexConnecting;
     UInt32 cutVersion;
     UInt8 rfPathMask;
     UInt8 rfPathCount;
@@ -766,9 +808,31 @@ private:
     bool sendH2CCommand(const UInt8* h2c);
     bool runIqk();
     bool checkLteCoexReady();
+    bool readLteCoexRegChecked(UInt16 offset, UInt32* value);
     UInt32 readLteCoexReg(UInt16 offset);
+    bool writeLteCoexRegRaw(UInt16 offset, UInt32 value);
     bool writeLteCoexReg(UInt16 offset, UInt32 mask, UInt32 value);
-    void initCoexWifiOnly();
+    bool currentChannelIs5GHz() const;
+    UInt16 coexReadScoreboard();
+    void coexWriteScoreboard(UInt16 bitMask, bool set, bool force = false);
+    void coexMonitorBtEnable();
+    void coexSetWlPriMask(UInt8 bitPos, UInt8 val);
+    void coexSetCtrlOwner(bool wlControl);
+    void coexSetGntBt(UInt8 state);
+    void coexSetGntWl(UInt8 state);
+    void coexSetTable(UInt32 tableBt, UInt32 tableWl);
+    void coexSetAntPath(UInt8 phase);
+    void coexCfgRfeType();
+    void coexCfgInit();
+    void coexCfgGntDebug();
+    void coexCfgGntFix(bool under5g, bool freerun = false);
+    void coexPowerOnSetting();
+    void coexInitHwConfig();
+    void coexUpdateBand(bool is5GHz, bool scanning = false);
+    void coexPowerOffSetting();
+#if RTW_DEBUG
+    void publishDebugCoexState();
+#endif
     bool sendGeneralInfo();
     bool sendPhyDmInfo();
     void loadTable(const UInt32* data, UInt32 size, UInt8 type, UInt8 rf_path);
@@ -799,6 +863,30 @@ private:
             shift++;
         }
         return (val & mask) >> shift;
+    }
+
+    inline void write8Mask(UInt32 offset, UInt8 mask, UInt8 val) {
+        UInt8 old = read8(offset);
+        int shift = 0;
+        if (mask == 0) return;
+        while (shift < 8 && !((mask >> shift) & 1U)) {
+            shift++;
+        }
+        UInt8 updated = (UInt8)((old & (UInt8)~mask) |
+                                (((UInt32)val << shift) & mask));
+        write8(offset, updated);
+    }
+
+    inline void write16Mask(UInt32 offset, UInt16 mask, UInt16 val) {
+        UInt16 old = read16(offset);
+        int shift = 0;
+        if (mask == 0) return;
+        while (shift < 16 && !((mask >> shift) & 1U)) {
+            shift++;
+        }
+        UInt16 updated = (UInt16)((old & (UInt16)~mask) |
+                                  (((UInt32)val << shift) & mask));
+        write16(offset, updated);
     }
 
     inline void write32Mask(UInt32 offset, UInt32 mask, UInt32 val) {
@@ -1600,6 +1688,16 @@ bool RealtekRTL8822C::init(OSDictionary* dictionary) {
     scanFirmwareFinishPending = false;
     scanFirmwareFinishPolls = 0;
     rfeOption = 0;
+    efuseRfBoardOption = 0;
+    efuseBtSetting = 0;
+    fBtCoexEnabled = false;
+    fShareAnt = false;
+    fWlgAtBtg = false;
+    fCoexScoreBoard = 0;
+    fCoexBtDisabled = false;
+    fCoexStopDm = true;
+    fCoexHwInitialized = false;
+    fCoexConnecting = false;
     cutVersion = 0;
     rfPathMask = 0x03;
     rfPathCount = 2;
@@ -1979,11 +2077,9 @@ IOReturn RealtekRTL8822C::setPropertiesGated(OSObject *properties) {
         RTW_DEBUG_PROPERTY("Debug_BSSID_Readback", bssid_db);
         RTW_DEBUG_PROPERTY("Debug_MGMT_Rp", (uint64_t)mgmtQueue.hardwareIndex(), 32);
 
-        char coexDb[128];
-        snprintf(coexDb, sizeof(coexDb), "73=%02x 40=%08x 4c6=%04x 762=%04x Ind38=%08x Ind54=%08x",
-                 read8(0x0073), (unsigned int)read32(0x0040), (unsigned int)read16(0x04C6),
-                 (unsigned int)read16(0x0762), (unsigned int)readLteCoexReg(0x38), (unsigned int)readLteCoexReg(0x54));
-        RTW_DEBUG_PROPERTY("Debug_Coex_State", coexDb);
+#if RTW_DEBUG
+        publishDebugCoexState();
+#endif
 #endif
 
         runConnectionWatchdog();
@@ -2434,8 +2530,11 @@ IOReturn RealtekRTL8822C::setPropertiesGated(OSObject *properties) {
         RTW_DEBUG_PROPERTY("Debug_Bandwidth_Target", bandwidthTarget);
 
         // Tune to target channel
+        fCoexConnecting = true;
         if (!setChannelHw((UInt32)targetCenterChannel, 0, targetBandwidth,
                           targetPrimaryChannelIndex)) {
+            fCoexConnecting = false;
+            coexUpdateBand(currentChannelIs5GHz(), scanHardwareActive);
             traceEvent("connect:channel-program-failed");
             setProperty("WiFiStatus", "ChannelProgramFailed");
             publishConnectionAttempt("terminal", "failure",
@@ -2446,6 +2545,8 @@ IOReturn RealtekRTL8822C::setPropertiesGated(OSObject *properties) {
             !configure5GTxPower((UInt32)targetChannel,
                                 (UInt32)targetCenterChannel,
                                 targetBandwidth)) {
+            fCoexConnecting = false;
+            coexUpdateBand(currentChannelIs5GHz(), scanHardwareActive);
             traceEvent("connect:5g-tx-power-invalid");
             setProperty("WiFiStatus", "5GHzPowerInvalid");
             setProperty("DriverStatus", "5 GHz association blocked because the calibrated FCC TX power profile is invalid");
@@ -2454,9 +2555,6 @@ IOReturn RealtekRTL8822C::setPropertiesGated(OSObject *properties) {
             return kIOReturnNotReady;
         }
         RTW_DEBUG_PROPERTY("Debug_TXDMA_Status_AfterChannel", (uint64_t)read32(0x0210), 32);
-
-        // Retain the runtime-confirmed WLAN grant policy during association.
-        initCoexWifiOnly();
 
         bool useCachedCalibration = channelCalibrationValid &&
                                     calibratedChannel == targetCenterChannel &&
@@ -2506,6 +2604,9 @@ IOReturn RealtekRTL8822C::setPropertiesGated(OSObject *properties) {
         write32Mask(0x1B08, 1U << 7, 0);
         write32Mask(0x1B00, 0x06, 0);
 
+        // Re-apply GNT_FIX and band-aware coex after TXGAPK/IQK (which touch 0x1c38).
+        coexUpdateBand(targetChannel > 14, scanHardwareActive);
+
         // Start Authentication
         authAttempts = 0;
         assocAttempts = 0;
@@ -2513,6 +2614,8 @@ IOReturn RealtekRTL8822C::setPropertiesGated(OSObject *properties) {
         if (sendAuthRequest()) {
             return kIOReturnSuccess;
         } else {
+            fCoexConnecting = false;
+            coexUpdateBand(currentChannelIs5GHz(), scanHardwareActive);
             connState = CONN_STATE_DISCONNECTED;
             traceEvent("auth:queue-failed");
             setProperty("WiFiStatus", "Failed");
@@ -3875,6 +3978,8 @@ bool RealtekRTL8822C::setChannelHw(UInt32 channel, UInt32 flags, UInt8 bandwidth
         RTW_DEBUG_PROPERTY("Debug_Bandwidth_Hardware", bandwidthHw);
     }
 
+    coexUpdateBand(is5GHz, scanHardwareActive);
+
     // Linux rtw8822c_set_channel() returns immediately after BB/MAC/RF and
     // IGI programming. Scans provide their dwell with a timer instead of
     // busy-waiting on the controller work loop.
@@ -4720,12 +4825,14 @@ bool RealtekRTL8822C::start(IOService* provider) {
     publishStartStage(13, "mac-initialization");
     if (!initMac())
         return failStart(provider, nullptr, "mac-initialization-failed");
-    initCoexWifiOnly();
+    coexPowerOnSetting();
+    coexInitHwConfig();
 
     publishStartStage(14, "phy-initialization");
     if (!initPhy())
         return failStart(provider, "PHY initialization or calibration failed",
                          "phy-initialization-failed");
+    coexInitHwConfig();
 
     publishStartStage(15, "calibration");
     publishStartStage(16, "initial-channel");
@@ -4786,6 +4893,10 @@ void RealtekRTL8822C::stop(IOService* provider) {
     clearPendingConnect();
     clearSleepReconnectCandidate();
     if (hardwareReady && !hardwareSuspended) suspendHardware();
+    if (ioBase && !hardwareSuspended && fCoexHwInitialized) {
+        coexPowerOffSetting();
+    }
+    fCoexHwInitialized = false;
     clearSleepReconnectCandidate();
     hardwareReady = false;
     portAuthorized = false;
@@ -5165,6 +5276,8 @@ bool RealtekRTL8822C::suspendHardware() {
     if (interruptSource) interruptSource->disable();
     write8(0x0522, 0xff);
     OSSynchronizeIO();
+    coexPowerOffSetting();
+    fCoexHwInitialized = false;
     setRfe6ClkreqPadLow(true);
 
     bool enteredCardEmu = parsePowerSeq(trans_act_to_cardemu_8822c);
@@ -5198,8 +5311,10 @@ bool RealtekRTL8822C::resumeHardware() {
     if (!readEfuse()) return rollbackFailedResume("efuse");
     if (!initMac()) return rollbackFailedResume("mac");
 
-    initCoexWifiOnly();
+    coexPowerOnSetting();
+    coexInitHwConfig();
     if (!initPhy()) return rollbackFailedResume("phy");
+    coexInitHwConfig();
     if (!setChannelHw(1, 0)) return rollbackFailedResume("channel-1");
     if (!clearTxdmaLifecycleStatus("resume"))
         return rollbackFailedResume("txdma-status");
@@ -5207,6 +5322,9 @@ bool RealtekRTL8822C::resumeHardware() {
     hardwareSuspended = false;
     rxPollActive = false;
     interfaceEnabled = interfaceEnabledBeforeSleep;
+    if (!interfaceEnabled) {
+        coexPowerOffSetting();
+    }
     powerState = APPLE80211_POWER_ON;
     lifecycleResumeCount++;
     clock_get_uptime(&lastResumeTime);
@@ -5631,6 +5749,10 @@ bool RealtekRTL8822C::downloadFirmware() {
 
     IODelay(10000); // Allow hardware to stabilize after power on
 
+    // Preserve LTECOEX indirect register 0x38 across MCU reset and firmware download.
+    UInt32 savedLte38 = 0;
+    bool hasSavedLte38 = readLteCoexRegChecked(0x38, &savedLte38);
+
     // Test DDMA accessibility AFTER initialization
     RTW_DEBUG_PROPERTY("Debug_DDMA_After_Init", read32(0x1208), 32);
 
@@ -5897,6 +6019,10 @@ bool RealtekRTL8822C::downloadFirmware() {
         return false;
     }
 
+    if (hasSavedLte38) {
+        writeLteCoexRegRaw(0x38, savedLte38);
+    }
+
     resetFirmwareH2cState("firmware-ready");
 
     setProperty("DriverStatus", "Firmware Download Completed Successfully!");
@@ -5913,7 +6039,11 @@ IOReturn RealtekRTL8822C::setInterfaceEnabledGated(bool enabled) {
     }
 
     if (enabled) {
+        bool wasEnabled = interfaceEnabled;
         interfaceEnabled = true;
+        if (!wasEnabled && fCoexHwInitialized) {
+            coexInitHwConfig();
+        }
         setLinkStatus(kIONetworkLinkValid);
         setProperty("InterfaceState", "Enabled");
         if (wakeReconnectPending && sleepReconnectCandidateValid &&
@@ -5942,6 +6072,7 @@ IOReturn RealtekRTL8822C::setInterfaceEnabledGated(bool enabled) {
     if (queue) {
         queue->flush();
     }
+    coexPowerOffSetting();
     setLinkStatus(kIONetworkLinkValid);
     setProperty("InterfaceState", "Disabled");
     setProperty("DriverStatus", "Network interface disabled");
@@ -6625,6 +6756,12 @@ bool RealtekRTL8822C::readEfuse() {
     // 5. Extract Unicast MAC address from offset 0x120
     memcpy(macAddress, &log_map[0x120], 6);
     rfeOption = log_map[0xCA];
+    UInt8 rawBoardOption = log_map[0xC1];
+    efuseRfBoardOption = (rawBoardOption == 0xFFU) ? 0x00U : rawBoardOption;
+    efuseBtSetting = log_map[0xC3];
+    fBtCoexEnabled = ((efuseRfBoardOption & 0xE0U) == 0x20U);
+    fShareAnt = ((efuseBtSetting & 0x01U) != 0);
+    fWlgAtBtg = fShareAnt;
     memcpy(physEfuseMap, phy_map, 512);
     memcpy(logicalEfuseMap, log_map, 768);
 
@@ -6635,11 +6772,21 @@ bool RealtekRTL8822C::readEfuse() {
 
     RTW_DEBUG_PROPERTY("Debug_RFE_Option", (UInt64)rfeOption);
 
+#if RTW_DEBUG
     char logMapDump[128];
     snprintf(logMapDump, sizeof(logMapDump), "%02x %02x %02x %02x %02x %02x %02x %02x | CA=%02x",
              log_map[0xC0], log_map[0xC1], log_map[0xC2], log_map[0xC3],
              log_map[0xC4], log_map[0xC5], log_map[0xC6], log_map[0xC7], log_map[0xCA]);
     RTW_DEBUG_PROPERTY("Debug_EFUSE_log_map_C0_C7", logMapDump);
+
+    char coexEfuseDb[128];
+    snprintf(coexEfuseDb, sizeof(coexEfuseDb),
+             "board=0x%02x(raw=0x%02x) bt_setting=0x%02x btcoex=%d share_ant=%d wlg_at_btg=%d",
+             (unsigned int)efuseRfBoardOption, (unsigned int)rawBoardOption,
+             (unsigned int)efuseBtSetting, fBtCoexEnabled ? 1 : 0,
+             fShareAnt ? 1 : 0, fWlgAtBtg ? 1 : 0);
+    RTW_DEBUG_PROPERTY("Debug_Coex_Efuse", coexEfuseDb);
+#endif
 
     // 6. Validate MAC Address
     bool is_valid = false;
@@ -10619,6 +10766,7 @@ bool RealtekRTL8822C::enterScanHardware(bool connected) {
     }
     OSSynchronizeIO();
     scanHardwareActive = true;
+    coexUpdateBand(currentChannelIs5GHz(), true);
     (void)connected;
     return true;
 }
@@ -10638,6 +10786,7 @@ RTL8822CScanController::LeaveResult RealtekRTL8822C::leaveScanHardware(bool comp
     (void)completed;
     if (!scanFirmwareNotifyActive) {
         scanHardwareActive = false;
+        coexUpdateBand(currentChannelIs5GHz(), false);
         return RTL8822CScanController::LeaveResult::Closed;
     }
     scanFirmwareFinishPolls = 0;
@@ -10645,6 +10794,7 @@ RTL8822CScanController::LeaveResult RealtekRTL8822C::leaveScanHardware(bool comp
     if (!sendScanFirmwareNotify(false)) {
         scanHardwareClosureUnknown = true;
         scanHardwareActive = false;
+        coexUpdateBand(currentChannelIs5GHz(), false);
         return RTL8822CScanController::LeaveResult::Failed;
     }
     return pollScanHardwareLeave();
@@ -10659,6 +10809,7 @@ RTL8822CScanController::LeaveResult RealtekRTL8822C::pollScanHardwareLeave() {
         // The C2H completion may have arrived before the first poll.
         scanHardwareActive = false;
         scanFirmwareNotifyActive = false;
+        coexUpdateBand(currentChannelIs5GHz(), false);
         return RTL8822CScanController::LeaveResult::Closed;
     }
     if (++scanFirmwareFinishPolls < 10)
@@ -10667,6 +10818,7 @@ RTL8822CScanController::LeaveResult RealtekRTL8822C::pollScanHardwareLeave() {
     // publish cancellation when C2H 0x38 never closes the transaction.
     scanHardwareClosureUnknown = true;
     scanHardwareActive = false;
+    coexUpdateBand(currentChannelIs5GHz(), false);
     traceEvent("scan:fw-finish-timeout");
     return RTL8822CScanController::LeaveResult::Failed;
 }
@@ -11705,6 +11857,13 @@ void RealtekRTL8822C::handleMgmtFrame(const UInt8* frame, UInt32 len) {
             RTW_DEBUG_PROPERTY("Debug_Link_Capability", linkCapability);
 
             connState = CONN_STATE_CONNECTED;
+            fCoexConnecting = false;
+            if (!fCoexStopDm && fBtCoexEnabled) {
+                if (targetChannel <= 14) {
+                    coexSetWlPriMask(kCoexWlPriRxCck, 1U);
+                }
+                coexUpdateBand(targetChannel > 14, scanHardwareActive);
+            }
             memcpy(currentBssid, targetBssid, 6);
             portAuthorized = targetSecurityMode == SECURITY_OPEN;
             if (targetSecurityMode == SECURITY_WPA2) {
@@ -11740,6 +11899,7 @@ void RealtekRTL8822C::handleMgmtFrame(const UInt8* frame, UInt32 len) {
                 sendAddBaRequest();
             }
         } else {
+            fCoexConnecting = false;
             RTW_ERROR_LOG("RealtekRTL8822C: Association Failed! status=%d\n", status);
             char assocResponse[96];
             snprintf(assocResponse, sizeof(assocResponse), "status=%u negotiated=none", status);
@@ -11812,6 +11972,7 @@ void RealtekRTL8822C::disconnectFromNetwork(const char* reason, bool sendDeauth)
     }
 
     connState = CONN_STATE_DISCONNECTED;
+    fCoexConnecting = false;
     bool mediaCleared = true;
     if (wasConnected) {
         mediaCleared = sendMediaStatus(0, false);
@@ -11824,6 +11985,10 @@ void RealtekRTL8822C::disconnectFromNetwork(const char* reason, bool sendDeauth)
     write32Mask(0x06A8, 0x7ff, 0);
     write32_clr(0x0608, (1U << 6) | (1U << 7));
     for (UInt32 i = 0; i < 6; i++) write8(0x0618U + i, 0);
+    if (!fCoexStopDm && fBtCoexEnabled && !hardwareSuspended) {
+        coexSetWlPriMask(kCoexWlPriRxCck, 0U);
+        coexUpdateBand(currentChannelIs5GHz(), scanHardwareActive);
+    }
     clearAllSecurityCam(reason ? reason : "disconnect");
 
     if (!waitForMgmtQueueEmpty(20000)) resetMgmtQueue("disconnect-final-timeout");
@@ -12436,47 +12601,352 @@ bool RealtekRTL8822C::checkLteCoexReady() {
     return false;
 }
 
-UInt32 RealtekRTL8822C::readLteCoexReg(UInt16 offset) {
-    if (!checkLteCoexReady()) {
-        return 0;
+bool RealtekRTL8822C::readLteCoexRegChecked(UInt16 offset, UInt32* value) {
+    if (!value || !checkLteCoexReady()) {
+        return false;
     }
-    write32(0x1700, 0x800F0000 | offset);
-    return read32(0x1708);
+    write32(0x1700, 0x800F0000U | offset);
+    *value = read32(0x1708);
+    return true;
 }
 
-bool RealtekRTL8822C::writeLteCoexReg(UInt16 offset, UInt32 mask, UInt32 value) {
+UInt32 RealtekRTL8822C::readLteCoexReg(UInt16 offset) {
+    UInt32 value = 0;
+    if (!readLteCoexRegChecked(offset, &value)) {
+        return 0;
+    }
+    return value;
+}
+
+bool RealtekRTL8822C::writeLteCoexRegRaw(UInt16 offset, UInt32 value) {
     if (!checkLteCoexReady()) {
         return false;
     }
-    UInt32 tmp = readLteCoexReg(offset);
+    write32(0x1704, value);
+    write32(0x1700, 0xC00F0000U | offset);
+    return true;
+}
+
+bool RealtekRTL8822C::writeLteCoexReg(UInt16 offset, UInt32 mask, UInt32 value) {
+    UInt32 tmp = 0;
+    if (!readLteCoexRegChecked(offset, &tmp)) {
+        return false;
+    }
     int shift = 0;
     if (mask != 0) {
-        while (shift < 32 && !((mask >> shift) & 1)) {
+        while (shift < 32 && !((mask >> shift) & 1U)) {
             shift++;
         }
         tmp = (tmp & ~mask) | ((value << shift) & mask);
     }
-
-    write32(0x1704, tmp);
-    write32(0x1700, 0xC00F0000 | offset);
-    return true;
+    return writeLteCoexRegRaw(offset, tmp);
 }
 
-void RealtekRTL8822C::initCoexWifiOnly() {
-    RTW_DEBUG_LOG("RealtekRTL8822C: Configuring coexistence baseline...\n");
-    // rtw8822c_coex_cfg_init() alone does not select the runtime grants.
-    // Keep the v0.0.5 WLAN-only policy until the full BT/TDMA/antenna state
-    // machine is present; the rejected PTA-only build left GNT_WL SW_LOW.
-    write8(0x04C6, (UInt8)((read8(0x04C6) & ~0x30U) | 0x10U));
-    write16(0x0762, read16(0x0762) | 0x1000U);
-    // WLAN owner and fixed grants from the last working release:
-    // GNT_WL high/low = SW high, GNT_BT high/low = SW low.
-    write8(0x0073, read8(0x0073) | 0x04U);
-    writeLteCoexReg(0x38, 0x3000, 0x3);
-    writeLteCoexReg(0x38, 0x0300, 0x3);
-    writeLteCoexReg(0x38, 0xc000, 0x1);
-    writeLteCoexReg(0x38, 0x0c00, 0x1);
-    write16(0x00AA, 0x8003);
-    RTW_DEBUG_LOG("RealtekRTL8822C: Coexistence baseline done. 0xAA=0x%04X Ind38=0x%08X\n",
-          read16(0x00AA), (unsigned int)readLteCoexReg(0x38));
+bool RealtekRTL8822C::currentChannelIs5GHz() const {
+    return currentChannel.channel > 14 ||
+           (currentChannel.flags & APPLE80211_C_FLAG_5GHZ) != 0;
 }
+
+UInt16 RealtekRTL8822C::coexReadScoreboard() {
+    return (UInt16)(read16(0x00AA) & 0x7FFFU);
+}
+
+void RealtekRTL8822C::coexWriteScoreboard(UInt16 bitMask, bool set, bool force) {
+    UInt16 val = (UInt16)(kCoexScbdOnoff | fCoexScoreBoard);
+    if (set) {
+        val |= bitMask;
+    } else {
+        val &= (UInt16)~bitMask;
+    }
+    if (force || val != fCoexScoreBoard) {
+        fCoexScoreBoard = val;
+        write16(0x00AA, (UInt16)(val | 0x8000U));
+    }
+}
+
+void RealtekRTL8822C::coexMonitorBtEnable() {
+    UInt16 scbd = coexReadScoreboard();
+    fCoexBtDisabled = (scbd & kCoexScbdOnoff) == 0;
+}
+
+void RealtekRTL8822C::coexSetWlPriMask(UInt8 bitPos, UInt8 val) {
+    UInt32 addr = 0x06CCU + (UInt32)(bitPos / 8U);
+    UInt8 mask = (UInt8)(1U << (bitPos % 8U));
+    write8Mask(addr, mask, val);
+}
+
+void RealtekRTL8822C::coexSetCtrlOwner(bool wlControl) {
+    UInt8 target = wlControl ? 1U : 0U;
+    UInt8 current = (read8(0x0073) >> 2) & 0x01U;
+    if (current != target && fWlgAtBtg) {
+        for (int i = 0; i < 60; i++) {
+            bool btk = (coexReadScoreboard() & kCoexScbdBtRfk) != 0;
+            bool wlk = (read8(0x049C) & 0x01U) != 0;
+            if (!btk && !wlk) break;
+            IODelay(1000);
+        }
+    }
+    write8Mask(0x0073, 1U << 2, target);
+}
+
+void RealtekRTL8822C::coexSetGntBt(UInt8 state) {
+    writeLteCoexReg(0x38, 0xC000U, state);
+    writeLteCoexReg(0x38, 0x0C00U, state);
+}
+
+void RealtekRTL8822C::coexSetGntWl(UInt8 state) {
+    writeLteCoexReg(0x38, 0x3000U, state);
+    writeLteCoexReg(0x38, 0x0300U, state);
+}
+
+void RealtekRTL8822C::coexSetTable(UInt32 tableBt, UInt32 tableWl) {
+    write32(0x06C0, tableBt);
+    write32(0x06C4, tableWl);
+    write32(0x06C8, 0xF0FFFFFFU);
+}
+
+void RealtekRTL8822C::coexSetAntPath(UInt8 phase) {
+    switch (phase) {
+        case kCoexAntPowerOn:
+            coexSetCtrlOwner(fCoexBtDisabled);
+            break;
+        case kCoexAntInit:
+            if (fCoexBtDisabled) {
+                coexSetGntBt(kCoexGntSwLow);
+                coexSetGntWl(kCoexGntSwHigh);
+            } else {
+                coexSetGntBt(kCoexGntSwHigh);
+                coexSetGntWl(kCoexGntSwLow);
+            }
+            coexSetCtrlOwner(true);
+            break;
+        case kCoexAntWifiOnly:
+            coexSetGntBt(kCoexGntSwLow);
+            coexSetGntWl(kCoexGntSwHigh);
+            coexSetCtrlOwner(true);
+            break;
+        case kCoexAntWifiOff:
+            coexSetGntBt(kCoexGntSwHigh);
+            coexSetGntWl(kCoexGntSwLow);
+            coexSetCtrlOwner(false);
+            break;
+        case kCoexAnt2G:
+            coexSetGntBt(kCoexGntHwPta);
+            coexSetGntWl(kCoexGntHwPta);
+            coexSetCtrlOwner(true);
+            break;
+        case kCoexAnt5G:
+            coexSetGntBt(kCoexGntHwPta);
+            coexSetGntWl(kCoexGntSwHigh);
+            coexSetCtrlOwner(true);
+            break;
+        default:
+            break;
+    }
+}
+
+void RealtekRTL8822C::coexCfgRfeType() {
+    fWlgAtBtg = fShareAnt;
+    writeLteCoexReg(0x38, 1U << 7, 0x0U);
+    writeLteCoexReg(0xA0, 0xFFFFU, 0xFFFFU);
+    writeLteCoexReg(0xA4, 0xFFFFU, 0xFFFFU);
+}
+
+void RealtekRTL8822C::coexCfgInit() {
+    write8Mask(0x0550, 1U << 3, 1U);
+    write8Mask(0x0790, 0x3FU, 0x05U);
+    write8(0x0778, 0x01U);
+    write32_set(0x0040, (1U << 5) | (1U << 9));
+    write8Mask(0x04C6, 1U << 4, 1U);
+    write8Mask(0x04C6, 1U << 5, 0U);
+    write16Mask(0x0762, 1U << 12, 1U);
+    write8Mask(0x04FC, 0x03U, 0x00U);
+    writeRfMask(1, 0x01, 0xFFFFFU, 0x40000U);
+}
+
+void RealtekRTL8822C::coexCfgGntDebug() {
+    write8Mask(0x0066, 1U << 4, 0U);
+    write8Mask(0x0067, 1U << 0, 0U);
+    write8Mask(0x0042, 1U << 3, 0U);
+    write8Mask(0x0065, 1U << 7, 0U);
+    write8Mask(0x0073, 1U << 3, 0U);
+}
+
+void RealtekRTL8822C::coexCfgGntFix(bool under5g, bool freerun) {
+    if (!ioBase) return;
+
+    UInt32 rf0x1 = ((cutVersion == 0 && under5g) || freerun) ? 0x40021U : 0x40000U;
+    if (fShareAnt) {
+        rf0x1 |= (1U << 13);
+    }
+    writeRfMask(1, 0x01, 0xFFFFFU, rf0x1);
+
+    if (freerun) {
+        write8Mask(0x1C32, 1U << 6, 0U);
+    } else {
+        write8Mask(0x1C32, 1U << 6, 1U);
+        write8Mask(0x1C39, 1U << 4, 0U);
+        write8Mask(0x1C3B, 1U << 4, 1U);
+    }
+
+    write8Mask(0x4160, 1U << 3, 1U);
+
+    if (freerun) {
+        write8Mask(0x1860, 1U << 3, 1U);
+        write8Mask(0x1CA7, 1U << 3, 1U);
+    } else if (under5g || !fShareAnt) {
+        if (cutVersion >= 3) {
+            write8Mask(0x1860, 1U << 3, 0U);
+            write8Mask(0x1CA7, 1U << 3, 1U);
+        } else {
+            write8Mask(0x1860, 1U << 3, 1U);
+        }
+    } else {
+        write8Mask(0x1860, 1U << 3, 0U);
+        if (cutVersion >= 3) {
+            write8Mask(0x1CA7, 1U << 3, 0U);
+        }
+    }
+}
+
+void RealtekRTL8822C::coexPowerOnSetting() {
+    if (!ioBase) return;
+    RTW_DEBUG_LOG("RealtekRTL8822C: coexPowerOnSetting\n");
+
+    fCoexStopDm = true;
+    write8Mask(0x0002, 0x03U, 0x03U);
+    coexMonitorBtEnable();
+    coexCfgRfeType();
+    coexSetAntPath(kCoexAntPowerOn);
+    coexSetTable(fShareAnt ? 0x55555555U : 0xFFFFFFFFU,
+                 fShareAnt ? 0x55555555U : 0xFFFFFFFFU);
+    if (bar2Map && bar2Map->getLength() > 0xFF1AU) {
+        write8(0xFF1A, 0x00U);
+    }
+    coexCfgGntDebug();
+    write32_set(0x0040, (1U << 5) | (1U << 9));
+    fCoexHwInitialized = true;
+}
+
+void RealtekRTL8822C::coexInitHwConfig() {
+    if (!ioBase) return;
+    RTW_DEBUG_LOG("RealtekRTL8822C: coexInitHwConfig (btcoex=%d shareAnt=%d)\n",
+                  fBtCoexEnabled ? 1 : 0, fShareAnt ? 1 : 0);
+
+    fCoexScoreBoard = 0;
+    coexMonitorBtEnable();
+    write8Mask(0x0550, 1U << 3, 1U);
+    coexCfgRfeType();
+    coexCfgInit();
+    coexCfgGntDebug();
+
+    coexSetWlPriMask(kCoexWlPriTxRsp, 1U);
+    coexSetWlPriMask(kCoexWlPriTxBeacon, 1U);
+    coexSetWlPriMask(kCoexWlPriTxBeaconQ, 1U);
+    bool is5G = currentChannelIs5GHz();
+    coexSetWlPriMask(kCoexWlPriRxCck,
+                     (connState == CONN_STATE_CONNECTED && !is5G) ? 1U : 0U);
+
+    if (!fBtCoexEnabled) {
+        coexSetAntPath(kCoexAntWifiOnly);
+        coexWriteScoreboard(kCoexScbdActive | kCoexScbdOnoff, true, true);
+        fCoexStopDm = true;
+        coexSetTable(fShareAnt ? 0x66555555U : 0xFFFFFFFFU,
+                     fShareAnt ? 0x66555555U : 0xFFFFFFFFU);
+        coexCfgGntFix(is5G, false);
+    } else {
+        coexSetAntPath(kCoexAntInit);
+        coexWriteScoreboard(kCoexScbdActive | kCoexScbdOnoff, true, true);
+        fCoexStopDm = false;
+        coexSetTable(fShareAnt ? 0x55555555U : 0xFFFFFFFFU,
+                     fShareAnt ? 0x55555555U : 0xFFFFFFFFU);
+        coexUpdateBand(is5G, scanHardwareActive);
+    }
+    fCoexHwInitialized = true;
+#if RTW_DEBUG
+    publishDebugCoexState();
+#endif
+}
+
+void RealtekRTL8822C::coexUpdateBand(bool is5GHz, bool scanning) {
+    if (!ioBase) return;
+
+    if (!fBtCoexEnabled || fCoexStopDm) {
+        coexSetAntPath(kCoexAntWifiOnly);
+        coexCfgGntFix(is5GHz, false);
+#if RTW_DEBUG
+        publishDebugCoexState();
+#endif
+        return;
+    }
+
+    bool wlConnected = (connState == CONN_STATE_CONNECTED);
+    bool wlActive = wlConnected || fCoexConnecting || scanning;
+
+    coexWriteScoreboard(kCoexScbdActive | kCoexScbdOnoff, true);
+    coexWriteScoreboard(kCoexScbdScan, scanning || fCoexConnecting);
+    coexWriteScoreboard(kCoexScbdWlBusy, wlConnected);
+
+    coexSetAntPath(is5GHz ? kCoexAnt5G : kCoexAnt2G);
+    coexCfgGntFix(is5GHz, false);
+
+    if (is5GHz) {
+        coexSetTable(0xFFFFFFFFU, 0xFFFFFFFFU);
+    } else if (fShareAnt) {
+        if (wlConnected) {
+            coexSetTable(0x66555555U, 0x6A5A5AAAU);
+        } else if (scanning || fCoexConnecting) {
+            coexSetTable(0x66555555U, 0x5A5A5A5AU);
+        } else {
+            coexSetTable(0x55555555U, 0x55555555U);
+        }
+    } else {
+        if (wlActive) {
+            coexSetTable(0x66555555U, 0xAAAAAAAAU);
+        } else {
+            coexSetTable(0xFFFFFFFFU, 0xFFFFFFFFU);
+        }
+    }
+
+#if RTW_DEBUG
+    publishDebugCoexState();
+#endif
+}
+
+void RealtekRTL8822C::coexPowerOffSetting() {
+    if (!ioBase) return;
+    RTW_DEBUG_LOG("RealtekRTL8822C: coexPowerOffSetting\n");
+
+    fCoexStopDm = true;
+    fCoexConnecting = false;
+    fCoexScoreBoard = 0;
+    write16(0x00AA, 0x8000U);
+    coexSetAntPath(kCoexAntWifiOff);
+    coexSetTable(fShareAnt ? 0x66555555U : 0xFFFFFFFFU,
+                 fShareAnt ? 0x66555555U : 0xFFFFFFFFU);
+#if RTW_DEBUG
+    publishDebugCoexState();
+#endif
+}
+
+#if RTW_DEBUG
+void RealtekRTL8822C::publishDebugCoexState() {
+    if (!ioBase || hardwareSuspended) return;
+    char coexDb[384];
+    snprintf(coexDb, sizeof(coexDb),
+             "btcoex=%d shareAnt=%d wlgBtg=%d stopDm=%d 73=%02x 40=%08x 4c6=%04x 4fc=%02x 762=%04x 778=%02x 790=%02x AA=%04x 6c0=%08x 6c4=%08x 6c8=%08x 6cc=%08x 1860=%08x 4160=%08x 1ca7=%02x 1c38=%08x rfb1=%05x Ind38=%08x Ind54=%08x",
+             fBtCoexEnabled ? 1 : 0, fShareAnt ? 1 : 0, fWlgAtBtg ? 1 : 0,
+             fCoexStopDm ? 1 : 0, read8(0x0073), (unsigned int)read32(0x0040),
+             (unsigned int)read16(0x04C6), read8(0x04FC),
+             (unsigned int)read16(0x0762), read8(0x0778), read8(0x0790),
+             (unsigned int)read16(0x00AA), (unsigned int)read32(0x06C0),
+             (unsigned int)read32(0x06C4), (unsigned int)read32(0x06C8),
+             (unsigned int)read32(0x06CC), (unsigned int)read32(0x1860),
+             (unsigned int)read32(0x4160), read8(0x1CA7),
+             (unsigned int)read32(0x1C38),
+             (unsigned int)readRfMask(1, 0x01, 0xFFFFFU),
+             (unsigned int)readLteCoexReg(0x38),
+             (unsigned int)readLteCoexReg(0x54));
+    RTW_DEBUG_PROPERTY("Debug_Coex_State", coexDb);
+}
+#endif

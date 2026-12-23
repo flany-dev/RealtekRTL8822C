@@ -10,7 +10,7 @@ body:
     id: version
     attributes:
       label: Driver version and configuration
-      placeholder: 0.0.3 Debug or Release
+      placeholder: Ethernet 0.1.0 or Skywalk 0.0.1, Debug or Release
     validations:
       required: true
   - type: input

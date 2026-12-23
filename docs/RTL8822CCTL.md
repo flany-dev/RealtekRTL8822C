@@ -1,11 +1,9 @@
 # rtl8822cctl
 
-`rtl8822cctl` sends commands to the loaded RealtekRTL8822C service. The v0.0.6
-development build adds Linux-aligned scan lifecycle transitions and preserves
-WPA and RSN advertisements separately. Mixed WPA/WPA2 BSSes are connectable
-only when their RSN element contains PSK and CCMP; legacy WPA/TKIP remains
-explicitly unsupported. The Debug
-build prints operational state plus the driver's `Debug_*` registry properties.
+`rtl8822cctl` controls the loaded Ethernet driver. Mixed WPA/WPA2 BSSes are
+connectable only when their RSN element contains PSK and CCMP. Legacy WPA/TKIP
+remains unsupported. The Debug build prints operational state plus the
+driver's `Debug_*` registry properties.
 The Release build prints only ordinary user-facing state and contains no
 `Debug_*` report keys.
 
@@ -23,7 +21,7 @@ rtl8822cctl on
 rtl8822cctl off
 ```
 
-With the v0.0.6 kext, commands use the versioned RTL8822C local-user
+Commands use the versioned RTL8822C local-user
 client and do not require root privileges. The user client accepts only status,
 structured scan snapshots, scan, connect, cancellation, disconnect, and
 interface-state commands; it exposes no DMA memory or register access. The
@@ -97,6 +95,6 @@ absence of those deep fields is expected, not a reporting failure. Its bounded
 startup properties are written only during initialization and do not affect the
 packet path.
 
-The v0.0.6 Debug development archive includes the matching Debug `rtl8822cctl`, so
+The v0.1.0 Ethernet Debug archive includes the matching Debug `rtl8822cctl`, so
 `rtl8822cctl availability` and `rtl8822cctl report` can be run without building
 the utility locally.

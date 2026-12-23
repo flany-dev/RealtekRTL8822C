@@ -12,12 +12,12 @@ hash_release() {
         build/Release/rtl8822cctl | awk '{print $1}'
 }
 
-make clean >/dev/null
-make release >/dev/null
+make ethernet-clean >/dev/null
+make ethernet-release >/dev/null
 hash_release > "$first"
 
-make clean >/dev/null
-make release >/dev/null
+make ethernet-clean >/dev/null
+make ethernet-release >/dev/null
 hash_release > "$second"
 
 if ! cmp -s "$first" "$second"; then

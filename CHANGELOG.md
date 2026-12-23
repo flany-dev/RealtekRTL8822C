@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.0
+
+- Added the independent native macOS 15 Skywalk source tree and root build
+  targets for the current system, a mounted target volume, or a detached Boot
+  Kernel Collection. Its initial station scope is Open 2.4 GHz HT20.
+- Retained the Ethernet kext, menu application and CLI as the alternative
+  driver for the same PCI device.
+- Qualified the native Debug and Release builds on the reference macOS 15.8.5
+  (`24H350`) system and documented its exact-target build requirements.
+- Pinned MacKernelSDK as a Git submodule. Skywalk uses project-owned WLAN
+  declarations and generates a controller overlay from the target ABI.
+- Added static Bluetooth coexistence for Ethernet using band-aware hardware
+  PTA, and tried MSI first with legacy PCI interrupt fallback.
+- Adjusted Ethernet scan dwell and distinguished new RX Block Ack agreements
+  from retransmissions that reuse a dialog token.
+
 ## 0.0.6 - 2026-11-03
 
 ### Lifecycle
@@ -17,7 +33,7 @@
   power-domain mapping is separate from DFS-region/channel classification;
   known system-region profiles are bounded, worldwide/unknown profiles fail
   closed, and the current policy never authorizes TX. DFS channels remain
-  receive-only pending the v0.0.7 regulatory and power-validation milestone.
+  receive-only pending regulatory and transmit-power validation.
 - Added a separate fixed-size user-client selector for the alpha2 region code.
   The CLI and menu application source it from macOS locale APIs; the kext stores
   and reports the bounded lookup result without altering the legacy command ABI.

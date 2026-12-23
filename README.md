@@ -1,22 +1,26 @@
 # RealtekRTL8822C
 
 RealtekRTL8822C is an x86_64 macOS PCIe driver for the Realtek RTL8822CE
-(`10ec:c822`). Version `0.0.6` is the current release.
+(`10ec:c822`). Release **v0.1.0** provides two drivers for the same PCI device:
 
-The driver is implemented as an `IOEthernetController` with a native menu bar
-application, `RealtekRTL8822CMenu`, and the companion command-line utility
-`rtl8822cctl`. It does not replace Apple's native Wi-Fi framework or provide
-Apple wireless services.
+- **Ethernet** (`RealtekRTL8822C.kext`) presents an `IOEthernetController`
+  interface and uses `RealtekRTL8822CMenu` and `rtl8822cctl` for Wi-Fi
+  control.
+- **Skywalk** (`RTL8822CSkywalk.kext` version `0.0.1`) uses the native
+  macOS Wi-Fi interface and the system Wi-Fi menu. Debug and Release have
+  been tested on an RTL8822CE cut D system with **macOS 15.8.5
+  Sequoia, build `24H350`**, the only macOS build qualified for these
+  binaries. The current scope is passive scanning and Open networks on
+  2.4 GHz channels 1–11 at HT20. [Skywalk guide](SKYWALK.md)
 
-## Supported configuration
+Enable only one of these kexts in a boot configuration for this device.
 
-The reference configuration is an RTL8822CE cut D system running through
-OpenCore on the legacy PCI interrupt path. Both Debug and Release profiles are
-runtime-confirmed on this same reference hardware under macOS 14 Sonoma and
-macOS 15. AppleVTD/IOMMU is not a driver requirement: the reference machine has
-been validated without IOMMU and with DMA protection enabled. IOMMU and
-DMA-protection policy is platform- and bootloader-specific; use the
-configuration that is stable for the rest of the machine.
+## Ethernet support
+
+Both v0.1.0 Ethernet profiles were tested on macOS 15.8.5 (`24H350`).
+Previous Ethernet releases were also validated on macOS 14 Sonoma.
+AppleVTD/IOMMU is optional. The Ethernet path has been validated with DMA
+protection enabled and no IOMMU.
 
 Hardware-confirmed functionality includes:
 
@@ -33,15 +37,10 @@ Hardware-confirmed functionality includes:
   credential recovery, and native link notifications;
 - separate diagnostic Debug and log-free Release profiles.
 
-Both Debug and Release profiles have been validated on the reference system
-under macOS 14 and macOS 15 across 2.4 GHz HT20 and 5 GHz VHT80 links,
-scanning, WPA2 traffic, sustained load, connected off-channel scanning,
-reconnect, and lifecycle operation; see
-[hardware acceptance](docs/HARDWARE_ACCEPTANCE.md). This remains a
-reference-system confirmation, not a universal compatibility claim for every
-RTL8822CE configuration or macOS version.
+The [hardware acceptance procedure](docs/HARDWARE_ACCEPTANCE.md) describes
+the Ethernet qualification matrix.
 
-## Channel policy and limitations
+## Ethernet channel policy and limitations
 
 5 GHz transmission is limited to FCC/US non-DFS channels 36/40/44/48 and
 149/153/157/161/165 and requires valid board-specific EFUSE power data. The
@@ -68,22 +67,27 @@ Requirements:
 
 - macOS Command Line Tools with a macOS 15.5 or newer SDK;
 - an x86_64 target;
-- Acidanthera MacKernelSDK at `../MacKernelSDK`, or a custom location supplied
-  as `MAC_KERNEL_SDK=/path/to/MacKernelSDK`;
-- the pinned `firmware/rtw8822c_fw.bin` input included in this repository.
+- Acidanthera MacKernelSDK, pinned as a Git submodule at `MacKernelSDK/`;
+- the pinned `firmware/rtw8822c_fw.bin` included in this repository;
+- Python 3 and access to the target Boot Kernel Collection for Skywalk.
 
 ```sh
-make debug
-make release
-make test
+git submodule update --init
+make clean
+make -j4 all
 ```
 
-Artifacts are written only under `build/`:
+The default build targets the current macOS system for Skywalk and puts both
+kexts in each profile directory:
 
-- `build/Debug/RealtekRTL8822C.kext` and `build/Debug/rtl8822cctl`;
-- `build/Release/RealtekRTL8822C.kext`, `build/Release/rtl8822cctl`,
-  and `build/Release/RealtekRTL8822C.dSYM`;
+- `build/Debug/` contains `RealtekRTL8822C.kext`,
+  `RTL8822CSkywalk.kext` and `rtl8822cctl`.
+- `build/Release/` contains both kexts, `rtl8822cctl` and
+  `RealtekRTL8822C.dSYM`.
 - `build/app/RealtekRTL8822CMenu.app` (the single runtime-profile-aware app).
+
+Run `make debug` or `make release` for one profile, or `make ethernet` for
+the Ethernet build on its own.
 
 Debug publishes `Debug_*` operational state plus deep `RTL8822CDebug*` startup
 diagnostics. The single distributed menu app discovers the kext profile at
@@ -95,44 +99,39 @@ profile relies on `IOLog`, and no v0.0.5
 compatibility property is updated from the packet path. Automated binary checks
 enforce this boundary.
 
-The application and CLI use a macOS 12 deployment target. The Debug kext also
-uses an experimental macOS 12 deployment target for compatibility testing and
-links the pinned MacKernelSDK startup objects instead of newer SDK 15.5 kmod
-objects. Both profiles are runtime-confirmed on macOS 14 and macOS 15 on the
-reference hardware. macOS 12 and macOS 13 remain experimental. The Release
-kext retains its macOS 15.5 build target despite the confirmed macOS 14 runtime
-result.
+The application and CLI use a macOS 12 deployment target. The Ethernet Debug
+kext also targets macOS 12 for compatibility testing and links the pinned
+MacKernelSDK startup objects. The Ethernet Release kext targets macOS 15.5
+at build time. Ethernet runtime validation on macOS 14 applies to earlier
+releases. macOS 12 and macOS 13 remain experimental.
 
 Deployment is deliberately outside the build system. Copy the selected kext
 and utility manually to the locations used by your boot configuration. Keep a
 known-bootable EFI backup before replacing a kernel extension.
 
-## Verification and packaging
+## Skywalk on a different macOS build
 
-```sh
-make release-check
-```
+Rebuild Skywalk for the destination after every macOS update. On the
+destination system, use `make skywalk`. To build for a mounted installation,
+use `make skywalk TARGET_ROOT="/path/to/target"`. The builder verifies the
+destination's Boot Kernel Collection before producing a kext. See the
+[Skywalk guide](SKYWALK.md) for SDK inputs, detached collections, and
+diagnostics.
 
-The release gate builds both profiles, treats warnings as errors, runs protocol,
-WPA, lifecycle, channel, queue, and RX models, executes ASan/UBSan tests,
-verifies firmware and Linux table provenance, checks the public documentation
-surface, confirms reproducible Release builds, and creates a checksummed archive
-under `build/package/`.
+## Release downloads
 
-`make package` creates the complete maintainer archive, two kext-only GitHub
-Release assets, and the menu application asset:
+Select one driver from the five archives listed in the
+[release notes](RELEASE_NOTES.md). Ethernet users can also download the
+standalone menu app. The Skywalk archives are built for macOS 15.8.5
+(`24H350`).
 
-- `build/package/RealtekRTL8822C-0.0.6-Release.zip`;
-- `build/package/RealtekRTL8822C-0.0.6-Debug.zip`;
-- `build/package/RealtekRTL8822CMenu-0.0.6.zip`.
-
-The Release driver archive contains only `RealtekRTL8822C.kext`. The Debug
-archive contains the Debug kext and matching Debug `rtl8822cctl`, so a failed
-startup report can be collected without compiling the project. The application
-archive contains only `RealtekRTL8822CMenu.app` and is a v0.0.6 development
-download alongside the two driver archives.
-`make package-local` creates the complete locally named test archive. None of
-these commands installs anything.
+With the [Skywalk build inputs](SKYWALK.md#build-inputs) configured on the
+qualified target, `make release-assets` runs both verification suites and
+stages the GitHub Release ZIPs and SHA-256 checksums in
+`build/release-assets/`. The Ethernet verification gate used by GitHub
+Actions (`make release-check`) also needs the pinned Linux rtw88 checkout
+listed in [firmware provenance](firmware/README.md). This checkout is used
+to verify the register tables and is optional for building the kexts.
 
 ## Runtime control
 

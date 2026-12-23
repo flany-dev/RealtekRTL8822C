@@ -3,15 +3,19 @@
 *.d
 *.log
 *.kext
+*.dSYM/
+__pycache__/
+*.py[cod]
 /rtl8822cctl
 build/
 DerivedData/
-MacKernelSDK/
 LegacyBackup/
 backups/
 # Private development memory and release plans.
 docs/internal/
-docs/internal/V0.0.3_SCAN_CONNECTION_PLAN.md
+*.kc
+*.ips
+*.panic
 firmware/rtw8822c_fw.h
 AGENTS.md
 .rtl8822c-local.mk

@@ -6,7 +6,7 @@ public_list="$(mktemp -t realtekrtl8822c-public-docs.XXXXXX)"
 trap 'rm -f "$list_file" "$public_list"' EXIT HUP INT TERM
 
 find . \
-    \( -path './.git' -o -path './build' -o -path './RealtekRTL8822C.kext' \) -prune \
+    \( -path './.git' -o -path './build' -o -path './skywalk/build' -o -path './MacKernelSDK' -o -path './RealtekRTL8822C.kext' \) -prune \
     -o -type f \( -name '*.md' -o -name '*.txt' -o -name '*.example' -o -name 'Makefile' \) \
     -print > "$list_file"
 
@@ -30,7 +30,7 @@ grep -Fxq 'docs/internal/' .gitignore || {
 }
 
 tracked_private="$(git ls-files | grep -E \
-    '(^|/)(AGENTS\.md|\.DS_Store)$|^docs/internal/|^build/' || true)"
+    '(^|/)(AGENTS\.md|\.DS_Store)$|^docs/internal/|^(skywalk/)?build/' || true)"
 if test -n "$tracked_private"; then
     echo "documentation privacy check failed: private path is tracked" >&2
     echo "$tracked_private" >&2
@@ -38,12 +38,17 @@ if test -n "$tracked_private"; then
 fi
 
 find . \
-    \( -path './.git' -o -path './build' -o -path './docs/internal' \) -prune \
+    \( -path './.git' -o -path './build' -o -path './skywalk/build' -o -path './MacKernelSDK' -o -path './docs/internal' \) -prune \
     -o -path './AGENTS.md' -prune \
     -o -type f -name '*.md' -print > "$public_list"
 
 if xargs grep -En 'handoff-v[0-9]+|Research Handoff|Next runtime test:' < "$public_list"; then
     echo "documentation privacy check failed: research handoff leaked into public docs" >&2
+    exit 1
+fi
+
+if xargs grep -Ein '[[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}|[0-9]+([.,][0-9]+)?[[:blank:]]*(-[[:blank:]]*)?(Mbit/s|Gbit/s|Mbps|Gbps)' < "$public_list"; then
+    echo "documentation privacy check failed: literal UUID or absolute throughput measurement" >&2
     exit 1
 fi
 

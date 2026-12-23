@@ -1,7 +1,7 @@
 # Third-Party Notices
 
 This file records the provenance and redistribution status of code and binary
-components used by RealtekRTL8822C v0.0.2.
+components used by RealtekRTL8822C.
 
 ## Linux rtw88
 
@@ -24,11 +24,14 @@ to generated or adapted Realtek material.
 
 - Project: Acidanthera MacKernelSDK
 - Upstream: <https://github.com/acidanthera/MacKernelSDK>
-- Pinned local commit: `05094e5e88cec7caedbfb35e8449ed0db94bf95b`
+- Git submodule pin: `05094e5e88cec7caedbfb35e8449ed0db94bf95b`
 - Licence: Apple Public Source License 2.0 and per-file upstream notices
 - Role: build-time headers and compatibility support
 - Redistribution decision: use as a pinned external dependency/submodule and
   retain its own licence; do not absorb it into the RealtekRTL8822C licence.
+
+The [Skywalk third-party notices](skywalk/THIRD_PARTY_NOTICES.md) describe
+the generated IONetworkController overlay.
 
 ## RTL8822C Firmware
 

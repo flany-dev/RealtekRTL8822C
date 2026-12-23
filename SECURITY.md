@@ -2,8 +2,8 @@
 
 ## Supported version
 
-Security fixes target the current `0.0.5` release line. Older development
-artifacts and locally modified builds are not supported.
+Security fixes target the `0.1.x` release line, which includes Ethernet and
+Skywalk.
 
 ## Reporting
 
@@ -17,6 +17,6 @@ public issue before a coordinated fix is available.
 
 ## Operational risk
 
-This is an experimental third-party kernel extension. A defect can panic the
+This is a third-party kernel extension. A defect can panic the
 kernel, corrupt DMA-visible memory, or prevent networking after wake. Test with
 a recoverable OpenCore configuration and a known-good EFI backup.

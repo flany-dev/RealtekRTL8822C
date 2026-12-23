@@ -1,8 +1,7 @@
 # RealtekRTL8822CMenu
 
-`RealtekRTL8822CMenu.app` is the v0.0.6 development native macOS menu bar frontend for the
-RealtekRTL8822C driver. It provides a familiar Wi-Fi control surface without
-claiming integration with Apple's private Wi-Fi framework.
+`RealtekRTL8822CMenu.app` is the macOS menu bar frontend for the Ethernet
+driver. The native Skywalk driver uses macOS Wi-Fi settings.
 
 ## Features
 
@@ -73,12 +72,12 @@ than the currently connected AP.
 
 ## Driver requirement
 
-The v0.0.6 app requests scan snapshot v3 for explicit unsupported-security
+The app requests scan snapshot v3 for explicit unsupported-security
 labels and connection eligibility. It falls back to the original v2 selector
 with older kexts. A new kext also preserves the v2 response for older apps:
 unsupported protection appears as secured WPA/WPA2 instead of Open, but those
 apps cannot display the explicit unsupported label. Connection enforcement
-remains in the kext. Use the matching app for the complete v0.0.6 presentation.
+remains in the kext. Use the app and Ethernet kext from the same release.
 
 Commands continue to use the fixed-size protocol-v2 `IOUserClient`, available
 only to the active local user.
@@ -121,12 +120,10 @@ Compatibility Report** with bounded public fields.
 build/app/RealtekRTL8822CMenu.app
 ```
 
-The v0.0.6 development asset `RealtekRTL8822CMenu-0.0.6.zip` contains only
-the Release application bundle. Install the matching Release or Debug kext
-separately; the standalone application archive does not contain a driver.
+The release archive `RealtekRTL8822CMenu-0.1.0.zip` contains the application
+bundle. Install the matching Ethernet Release or Debug kext separately.
 
 There is no install target. Copy the selected app manually to `/Applications`
 after installing the matching kext through the existing bootloader workflow.
-Public development builds are ad-hoc signed rather than Apple-notarized; on
-first launch, use Finder's **Open** confirmation if Gatekeeper asks for
-approval.
+The app is ad-hoc signed. On first launch, use Finder's **Open** confirmation
+if Gatekeeper asks for approval.

@@ -48,6 +48,7 @@ if unzip -l "$archive" | grep -q '__MACOSX'; then
 fi
 for entry in \
     "$root/README.md" \
+    "$root/SKYWALK.md" \
     "$root/RELEASE_NOTES.md" \
     "$root/LICENSE" \
     "$root/CONTRIBUTING.md" \
@@ -55,6 +56,11 @@ for entry in \
     "$root/docs/RTL8822CCTL.md" \
     "$root/docs/MENU_APP.md" \
     "$root/docs/HARDWARE_ACCEPTANCE.md" \
+    "$root/skywalk/RELEASE_NOTES.md" \
+    "$root/skywalk/THIRD_PARTY_NOTICES.md" \
+    "$root/skywalk/docs/BUILD.md" \
+    "$root/skywalk/docs/DIAGNOSTICS.md" \
+    "$root/skywalk/docs/WLAN_ABI.md" \
     "$root/firmware/README.md" \
     "$root/firmware/LICENCE.rtlwifi_firmware.txt"; do
     unzip -Z1 "$archive" | grep -Fxq "$entry" || {

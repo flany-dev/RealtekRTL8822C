@@ -1,0 +1,2183 @@
+{
+  "format": 2,
+  "name": "sequoia-wlan-x86_64-v1",
+  "reference_build": "24H32",
+  "reference_bootkc_sha256": "cd013c14a7f21dbb8181fb06c44e079de8646b6a674abe21f6e47f42e8979af3",
+  "classes": {
+    "AppleBCMWLANInfraProtocol": {
+      "parent": "IO80211InfraProtocol",
+      "size": 296
+    },
+    "AppleBCMWLANSkywalkInterface": {
+      "parent": "AppleBCMWLANInfraProtocol",
+      "size": 304
+    },
+    "CCDataPipe": {
+      "parent": "CCPipe",
+      "size": 152
+    },
+    "CCDataStream": {
+      "parent": "CCStream",
+      "size": 152
+    },
+    "CCFaultReporter": {
+      "parent": "IOService",
+      "size": 144
+    },
+    "CCPipe": {
+      "parent": "IOService",
+      "size": 144
+    },
+    "CCStream": {
+      "parent": "IOService",
+      "size": 144
+    },
+    "CommonFaultReporter": {
+      "parent": "OSObject",
+      "size": 16
+    },
+    "IO80211Controller": {
+      "parent": "IOEthernetController",
+      "size": 296
+    },
+    "IO80211FaultReporter": {
+      "parent": "CommonFaultReporter",
+      "size": 24
+    },
+    "IO80211InfraInterface": {
+      "parent": "IO80211SkywalkInterface",
+      "size": 288
+    },
+    "IO80211InfraProtocol": {
+      "parent": "IO80211InfraInterface",
+      "size": 288
+    },
+    "IO80211PostOffice": {
+      "parent": "OSObject",
+      "size": 24
+    },
+    "IO80211SkywalkInterface": {
+      "parent": "IOSkywalkEthernetInterface",
+      "size": 280
+    },
+    "IO80211WorkQueue": {
+      "parent": "IOWorkLoop",
+      "size": 80
+    },
+    "IOEthernetController": {
+      "parent": "IONetworkController",
+      "size": 280
+    },
+    "IONetworkController": {
+      "parent": "IOService",
+      "size": 272
+    },
+    "IOSkywalkEthernetInterface": {
+      "parent": "IOSkywalkNetworkInterface",
+      "size": 272
+    },
+    "IOSkywalkInterface": {
+      "parent": "IOService",
+      "size": 176
+    },
+    "IOSkywalkNetworkInterface": {
+      "parent": "IOSkywalkInterface",
+      "size": 208
+    }
+  },
+  "function_fingerprints": {
+    "__Z15apple80211setIEP23IO80211SkywalkInterfaceP18apple80211_ie_data": {
+      "bytes": "88bef1ce488da177ba248fc0719c2c57fe553bf671710470b9cebe91244fee0e",
+      "normalized": "80138793b52c9ab57f7e92ab3be90fd9af7ca34ab89e349af025ebdc49628c5b",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z16apple80211getMCSP23IO80211SkywalkInterfaceP19apple80211_mcs_data": {
+      "bytes": "0fec78cf12a3086d87da9640c384fdc2a63b59097a3b1185a423003d60c2de85",
+      "normalized": "a5ee0f49b8fa963c38453ad27e35e68f1508e179f78f06273f24f11b4238bf11",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z16apple80211getNSSP23IO80211SkywalkInterfaceP19apple80211_nss_data": {
+      "bytes": "41d65c44b7df226500df83a2b629b6137b32ffe8e222a728f27b0278f99ec1ed",
+      "normalized": "52e039a8f7724fb20f142700af631db9a41c1930f8aa89b3a1ed8e0130f19f80",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z17apple80211getRATEP23IO80211SkywalkInterfaceP20apple80211_rate_data": {
+      "bytes": "65b6b50d2dc413347e130aba9a5e0d38b84db0294cccfd25706dfa503e0e03f2",
+      "normalized": "802697b93dc38f3d8c0e7aa1a4a7cd3d33cd57c55eb6b1982a5c9162579dba6d",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z17apple80211getRSSIP23IO80211SkywalkInterfaceP20apple80211_rssi_data": {
+      "bytes": "d6c65a9465766a896cc9986fb795464115feb657684e0e810e2f5a0afb29cd43",
+      "normalized": "b88507a65d39f1b4a3226d2e08f06f2af2f76124cd46c29c78e98f3e8cafc4ad",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z17apple80211setRATEP23IO80211SkywalkInterfaceP20apple80211_rate_data": {
+      "bytes": "35bd26b053afb268d0a68285eb43141d277d092888aeb8a0b16463bdb61b594d",
+      "normalized": "802697b93dc38f3d8c0e7aa1a4a7cd3d33cd57c55eb6b1982a5c9162579dba6d",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z18apple80211setCRASHP23IO80211SkywalkInterfaceP24apple80211_crash_command": {
+      "bytes": "39b3515a9b5b25cf5ba32b91089ecbdc793481ec629019f949546220964734f5",
+      "normalized": "91b52521f1cf9939ec3dbdc70fa789fd98fe12005133229cc3409ca735809cd3",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z19apple80211getRSN_XEP23IO80211SkywalkInterfaceP22apple80211_rsn_xe_data": {
+      "bytes": "d3e22e7aab00fc560e073ec7e9cff1a9fe9d4dd0d4948c6062b17736101cacd8",
+      "normalized": "e095155e50c0280ef1240ef0d6f4d8c8ace5d96a9143b3d7dd9096234d8c3a9f",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z19apple80211setRSN_XEP23IO80211SkywalkInterfaceP22apple80211_rsn_xe_data": {
+      "bytes": "187448270d26aba7458a742e2d123ccc17534c5a8371ed6fa3990884981879db",
+      "normalized": "e095155e50c0280ef1240ef0d6f4d8c8ace5d96a9143b3d7dd9096234d8c3a9f",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z20apple80211getCHANNELP23IO80211SkywalkInterfaceP23apple80211_channel_data": {
+      "bytes": "1510d1e62b4afd6300dc2efc8d1b72db49843904a21b8994b77dceffb9a41dfd",
+      "normalized": "9c906ce86cc69da6b656616bac44a370020d1cd2642448f0b6fe2d0602436e8e",
+      "extent": 149,
+      "rel32": [48, 56, 74, 82, 100, 108]
+    },
+    "__Z20apple80211getCUR_PMKP23IO80211SkywalkInterfaceP14apple80211_pmk": {
+      "bytes": "a9a559d1feb244cf22000a995277c2e7d9c310eef9b701fc1e916b8f57e33168",
+      "normalized": "627a3d45d4ad5775b5f721f359e5413113df6f4eac9b8c9c88e038d7127dcdce",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z20apple80211getHW_ADDRP23IO80211SkywalkInterfaceP25apple80211_hw_mac_address": {
+      "bytes": "be6ee803f52b42a7121f6604dcaa2a8f1f0160a0b287ae653bcd130128fec762",
+      "normalized": "21ede0f3f525d8f20605f479c51060fb3c9dbd32011f32e054725e415edf7391",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z20apple80211getMCS_VHTP23IO80211SkywalkInterfaceP23apple80211_mcs_vht_data": {
+      "bytes": "152d9c565924cea9c2f4dc361c7916daa876f1fb648e238fddac9332accca259",
+      "normalized": "c8008342b697ad253f723c50901a32b5522f4dfc8fa04e9762692eca516776b6",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z20apple80211getOP_MODEP23IO80211SkywalkInterfaceP22apple80211_opmode_data": {
+      "bytes": "92fab0960ee6ffce0233ace8ae5c60d2490610cb9ab478989618ae1724befd7a",
+      "normalized": "14747916d446732c2003bc03e8ff16c1c4fac81f897ea8245993631905bf9af5",
+      "extent": 112,
+      "rel32": [39, 47, 64, 72]
+    },
+    "__Z20apple80211getTXPOWERP23IO80211SkywalkInterfaceP23apple80211_txpower_data": {
+      "bytes": "1f425fd02a490a313278023d3dd0b9e34bb77af1f7f7c2b041c2fd4472c8d1a9",
+      "normalized": "d25b65851c7d202e4cced4de3837dc8c663d1295af1ffb33c2f1b120a9654c96",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z20apple80211set6G_MODEP23IO80211SkywalkInterfaceP18apple80211_6G_mode": {
+      "bytes": "d56b9385ded95d93d76eec624cd11a2f22f1e78b3aabc5ab7b2b2e1487fd3c40",
+      "normalized": "9f1db2a3a9ebba14b2bc3749f335afe8e9775ccc0bde6a7e66bba643c658437b",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z20apple80211setAP_MODEP23IO80211SkywalkInterfaceP22apple80211_apmode_data": {
+      "bytes": "5e1fa02c3112e460ab4f1f588cf081d6fc649585e2d3f4d98b61b6d37636ee65",
+      "normalized": "1ee97a648827ae87932d992eb53049595dd2e59a235c06afbb58e89978f23b85",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z20apple80211setCHANNELP23IO80211SkywalkInterfaceP23apple80211_channel_data": {
+      "bytes": "161b92db311142f1d7e708a98b34fa822488fff274324a12083b98801e9f3b72",
+      "normalized": "a67c9421714f7975cc32613dc86ea69b3557a3fe314670546004dd652818513a",
+      "extent": 137,
+      "rel32": [39, 47, 64, 72, 89, 97]
+    },
+    "__Z20apple80211setGAS_REQP23IO80211SkywalkInterfaceP22apple80211_gas_query_t": {
+      "bytes": "1c9cb8418f459b98d973af956894d8badbc3c5f12399e981ca977c63fc6316f2",
+      "normalized": "7b23250af9efb8a16c7d05ae58a0c2cca02e209c085d334ba1a02dd0f18a23f3",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z20apple80211setNDD_REQP23IO80211SkywalkInterfaceP19apple80211_ndd_data": {
+      "bytes": "04aaeedb96775ce8109de6bd510bc8125463b101bff840da0c7854c18feb5e62",
+      "normalized": "f66b06aec2e2692e62d4e430a6bf93ae2c1609691fe3f0ad3b23cde6886c8175",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z20apple80211setPM_MODEP23IO80211SkywalkInterfaceP18apple80211_pm_mode": {
+      "bytes": "8e6293436ef06e63f70798f85888fc3010adb4759309aaf36dca46d1c010f34d",
+      "normalized": "67ad91c6b7f6ee82e65bcaed4e4aab99013c8f2528a24854a63c0007ac76f17d",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z20apple80211setTXPOWERP23IO80211SkywalkInterfaceP23apple80211_txpower_data": {
+      "bytes": "f24baa0b46869c3ef6834595c33122dfdc33b4efbddfccb7076b5cbedfebb99f",
+      "normalized": "d25b65851c7d202e4cced4de3837dc8c663d1295af1ffb33c2f1b120a9654c96",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z21apple80211getTKO_DUMPP23IO80211SkywalkInterfaceP19apple80211_tko_dump": {
+      "bytes": "f5fa13b8bf462e41ab3fdf8d65977ed3cd4893b991ecc7204016fe5dc1b02635",
+      "normalized": "159e0242b2f771b2fb995481b8cb6e1b90ba74588bd4ead65845672212001a45",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z21apple80211setWOW_TESTP23IO80211SkywalkInterfaceP24apple80211_wow_test_data": {
+      "bytes": "b74eea6f42c08a22559910a977596f59e2cd0ee859189e4758846db2fb331f05",
+      "normalized": "57a96dc7bdcc38f16bb1650ed66457d9b0ef7d278bfa48edb22e5fecfbd94314",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z22apple80211getHP2P_CTRLP23IO80211SkywalkInterfaceP20apple80211_hp2p_ctrl": {
+      "bytes": "41e59b4847a508fdcde26c395c554825a5ba50dc7684a36bd4bbbca52e9bf68c",
+      "normalized": "dd9215ab976c072b411f6c50641a3509d81e4981b3a8d6e27fc35275b2db6a70",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z22apple80211getPOWERSAVEP23IO80211SkywalkInterfaceP25apple80211_powersave_data": {
+      "bytes": "7ae2066e3f6a09a7b7b224f3373a1c24776a30b747c36071ed80961509df4a17",
+      "normalized": "b17680669aa5dab1d03ebb2989f7c36b46abd9dbf9bb5d1eb42cdaf4aa0da70d",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z22apple80211getTRAP_INFOP23IO80211SkywalkInterfaceP25apple80211_trap_info_data": {
+      "bytes": "d21f53e9e3829433fa70a6d7ad9467b8f46f39e7660a2ded412239b451a687e1",
+      "normalized": "4eed4b83e53ff61b4e3d0888cfff83a614c22bb889f8574970c41cf44676f334",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z22apple80211setGAS_ABORTP23IO80211SkywalkInterfacePv": {
+      "bytes": "add90b6ed934628652e62a2719ae21e5f282825be845655365935c9feb8cfed3",
+      "normalized": "024b6266968124ab52818b9823d94c235cfb3be52867f854194e751f867fceeb",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z22apple80211setHEARTBEATP23IO80211SkywalkInterfacePv": {
+      "bytes": "453e33e0a9f527b02d3b1f1f9a5090828e5b251748fa3fe55ca7428d2cf73dbd",
+      "normalized": "afd0bfde672d3a66380ec70dc6fa71fc0efc9898630868e0dee6557cd0218f4d",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z22apple80211setHP2P_CTRLP23IO80211SkywalkInterfaceP20apple80211_hp2p_ctrl": {
+      "bytes": "afb5f8389b23e252327743e5639df67badafec6b32a3def4c029737ed58bf5d5",
+      "normalized": "dd9215ab976c072b411f6c50641a3509d81e4981b3a8d6e27fc35275b2db6a70",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z22apple80211setIBSS_MODEP23IO80211SkywalkInterfaceP23apple80211_network_data": {
+      "bytes": "3978e30fc90b5d0ddd535bc51156d174f4b9590ca593c70870373cced1daa78e",
+      "normalized": "4648bde2f8d69dbe7d11d791392fe742a48ccee14675b15e372ab33dc99d505b",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z22apple80211setPOWERSAVEP23IO80211SkywalkInterfaceP25apple80211_powersave_data": {
+      "bytes": "b31c89689802c4375dc48524f9dbc23d2d903a6425ac7cd78c82fb4dd73cf795",
+      "normalized": "b17680669aa5dab1d03ebb2989f7c36b46abd9dbf9bb5d1eb42cdaf4aa0da70d",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z23apple80211getCHIP_DIAGSP23IO80211SkywalkInterfaceP25appl80211_chip_diags_data": {
+      "bytes": "3d42c028d2133d2eb14061fc585ae582d0c19141e4da19984eab81dc60eff812",
+      "normalized": "359d27135cb5a7a6b22231ef32dc9b3e97a96838d4c8d18d9929b87c3d878b96",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z23apple80211getLQM_CONFIGP23IO80211SkywalkInterfaceP23apple80211_lqm_config_t": {
+      "bytes": "4192c0e7b6a12d1bf6e31a0de0d6f9c991e74f25f5358ab1cfb54b2be1a7d83a",
+      "normalized": "a63ede6b3a6884cff3be63cf3af8fa6dc1610656513873202a141134cfcdc50f",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z23apple80211getTKO_PARAMSP23IO80211SkywalkInterfaceP21apple80211_tko_params": {
+      "bytes": "1b7b677a1863b0320ca2c78682418e864bbe5ee406ac8fc17ecba7384c98eebe",
+      "normalized": "db8b8b4e6d39dd00f5d5cb96bb67c96eacc8aa6329f7b970e845f1a0b1c756b8",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z23apple80211setCIPHER_KEYP23IO80211SkywalkInterfaceP14apple80211_key": {
+      "bytes": "ca246a519649e6ef4002f861acaff86e337977bb7b6f31ccbfb788fc18a78936",
+      "normalized": "6ef89afba06cd2c5c3a0a8e0738bcd26b9b5ee55467afe13fef5e3256f6c5a9d",
+      "extent": 112,
+      "rel32": [39, 47, 64, 72]
+    },
+    "__Z23apple80211setLQM_CONFIGP23IO80211SkywalkInterfaceP23apple80211_lqm_config_t": {
+      "bytes": "cf0e820d7385292d49f4431ccea74c0bc534aa1c6a2dea4349feb0ccc8ed12ac",
+      "normalized": "a63ede6b3a6884cff3be63cf3af8fa6dc1610656513873202a141134cfcdc50f",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z23apple80211setRESET_CHIPP23IO80211SkywalkInterfaceP24apple80211_reset_command": {
+      "bytes": "7634b9135162d719c50f944ff3ab9964340f514f22f7d65cf6dc5f4cafb4eb94",
+      "normalized": "b16207da4e4311cb133beebd12a95075411a93f64a945e561294fa0139b2601a",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z23apple80211setSDB_ENABLEP23IO80211SkywalkInterfaceP21apple80211_sdb_enable": {
+      "bytes": "c32f169a5c0fa489a37b7e951c7648128de58f7821f20230def3160a77c76ed2",
+      "normalized": "898baf524bfda1a32dcb586d4afef863d841693189209a333efb77fd3ebee408",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z23apple80211setTKO_PARAMSP23IO80211SkywalkInterfaceP21apple80211_tko_params": {
+      "bytes": "f5a9550d96b45daca7154b1a66f922f1859173406d246b8bd4cb80eac2616986",
+      "normalized": "db8b8b4e6d39dd00f5d5cb96bb67c96eacc8aa6329f7b970e845f1a0b1c756b8",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z24apple80211getBEACON_INFOP23IO80211SkywalkInterfaceP24apple80211_beacon_info_t": {
+      "bytes": "3c6667818974d989dbf68105a6979627d858d9c341779904ba96fc0f446de1a1",
+      "normalized": "44c87909f58b5b44b071247a94b8f78a49fec3b3a3ceeffcff71ddde80780b4a",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z24apple80211getHE_COUNTERSP23IO80211SkywalkInterfaceP26apple80211_he_counters_ctl": {
+      "bytes": "e172c657017f15059290b16216b7baf3ca789e21346ea9c28f0f9e20239e6411",
+      "normalized": "1c1e72a0ca6f799536d3e8902198b0a8991d6676e0ee841590352a338307ac76",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z24apple80211getLQM_SUMMARYP23IO80211SkywalkInterfaceP22apple80211_lqm_summary": {
+      "bytes": "6311ede0fa3af41e163fec559461def69fadc3fd69674268cf8d3eb29aa35622",
+      "normalized": "425d98136754f4ed356e901bec05421bfab8793b82c896383f54fb31a98d0752",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z24apple80211getMIMO_STATUSP23IO80211SkywalkInterfaceP22apple80211_mimo_status": {
+      "bytes": "f20f12c1a3475d51bdeffc7ab5ff9bc09bc733547890c59a00057de185ba42ca",
+      "normalized": "d4ea240639f589dbe6a151bbb6a7e123313e64d228d7917756328ed83c703c4b",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z24apple80211getPRIVATE_MACP23IO80211SkywalkInterfaceP27apple80211_private_mac_data": {
+      "bytes": "7d44680b873ecdf09138028608df3524a306cfad197dbb69b184a5088969bce6",
+      "normalized": "768a65cc6cfb859389740ed2dbe94e3220b4c80cd4f63c72733d3a46677312a1",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z24apple80211setIPV4_PARAMSP23IO80211SkywalkInterfaceP22apple80211_ipv4_params": {
+      "bytes": "bdbf083ff46164ba8ccc1e557f26c1f7aaf4408f14ed6e9d6f4437abfd1bd258",
+      "normalized": "833028063b5dd819a35ec06c195954953bc87990938b9b6eef326abeb70fb4bc",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z24apple80211setIPV6_PARAMSP23IO80211SkywalkInterfaceP22apple80211_ipv6_params": {
+      "bytes": "b1d860f0a5c6a014bac178043e897948c0e261c26d29995db6534d8699959c04",
+      "normalized": "afbf563509cab20cd90634bd4d3dabe26f23fe5754b9b0759c0fd16156ce3e31",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z24apple80211setMIMO_CONFIGP23IO80211SkywalkInterfaceP22apple80211_mimo_config": {
+      "bytes": "9ee8f5b152ed45f2de0316dfccc5b37fee9e9bd6171833c19d9c263f2d843ae7",
+      "normalized": "6e093aea74c3993315364d4f6e746d6325eab9b6780f4253a76e2183cd2c5028",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z24apple80211setOFFLOAD_ARPP23IO80211SkywalkInterfaceP27apple80211_offload_arp_data": {
+      "bytes": "2a1b7a3456d451ce3d60443ef48c7d264672f1b9604adf5e7fb43b91099f13f2",
+      "normalized": "a52ff424ffa552ae004198a9585f6ff0c6e7796bb88af20b51a704488f79c537",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z24apple80211setOFFLOAD_NDPP23IO80211SkywalkInterfaceP27apple80211_offload_ndp_data": {
+      "bytes": "b931d66a46b47bab19f12e08fac584748c6cac3297ca89af3b5be2b86b97eca8",
+      "normalized": "d0d9e71a9a0b26e22f4054eff3ad73a809863afc94416a9691b07a2d1af1953a",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z24apple80211setPRIVATE_MACP23IO80211SkywalkInterfaceP27apple80211_private_mac_data": {
+      "bytes": "9c957f2eb0a6fce0c30fd00d8c20590bbe477afd7c49647d74565a2ad51354d0",
+      "normalized": "768a65cc6cfb859389740ed2dbe94e3220b4c80cd4f63c72733d3a46677312a1",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z24apple80211setWCL_REASSOCP23IO80211SkywalkInterfaceP18apple80211_reassoc": {
+      "bytes": "8103475b21d7286b41173b8c8af07f190d7d6062640f7956c0a0f55e8e4a4157",
+      "normalized": "da08f55e6fe05c90cfb1d1c0122a0f119afbda30d41e953d44cffac979f1ecb9",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z24apple80211setWCL_WNM_OPSP23IO80211SkywalkInterfaceP27apple80211_wcl_wnm_config_t": {
+      "bytes": "aee4c3b54617699622c33a6d71f172f3dfbfaa7d8e49be6eb180a98a736ee0e9",
+      "normalized": "7f45fa0883fa18a6a85a65175b8cc8538ce57352be532738ab6561e627853d69",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z25apple80211getPOWER_BUDGETP23IO80211SkywalkInterfaceP25apple80211_power_budget_t": {
+      "bytes": "150da4d445d627c973893be28edd7049cd18bb747b2b58e32575de16f6a03e90",
+      "normalized": "3b9e79f9d1ddece4625fc8e4a9a6a11f807fdf77602227f4e80796306a37bfe8",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z25apple80211getRANGING_CAPSP23IO80211SkywalkInterfaceP33apple80211_ranging_capabilities_t": {
+      "bytes": "07982df67bd62cc470d9a027ef560f46647f855dbfca683c1e10d4ba93701806",
+      "normalized": "51fe90f42ba69b18967faddc40587c7c16f53da15049478235e9e53c5d237171",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z25apple80211getROAM_PROFILEP23IO80211SkywalkInterfaceP33apple80211_roam_profile_all_bands": {
+      "bytes": "ed6cd63ae8bcbc19297b7e73036a47b115509de85b141f0a121f9e6bf75f7187",
+      "normalized": "f48ff04580d4ef147be702af8c36d7600a9faf3e585cce17cb3296571b22c494",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z25apple80211getSENSING_DATAP23IO80211SkywalkInterfaceP25apple80211_sensing_data_t": {
+      "bytes": "aa46fcb00c07996d3edff8a34ac0fcf9a3356e5413efe452fed385f8374de411",
+      "normalized": "31aa654b4e3de956ebc0e6f2e4e6d043fb9348970359b9a8939dcaa6256fde9b",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z25apple80211getWCL_BSS_INFOP23IO80211SkywalkInterfaceP21apple80211_beacon_msg": {
+      "bytes": "cf710db67b3290b5ac87b6fc954eb934804cafc243d3008ab16c4e4e72352184",
+      "normalized": "84464db2ded97b35d159acee454ed772e6dfd38fa96e9dc40cd3fb0148ff0ee2",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z25apple80211setDBRG_ENTROPYP23IO80211SkywalkInterfaceP23apple80211_drbg_entropy": {
+      "bytes": "f4f40d535f6229dd1b87bbfe3dcab45454b580576ff044ccc4425b0d8daf0966",
+      "normalized": "4bd7b86d65e51758ef9c91b1558da1a50125dd0f2a42598fea5e7701cd777418",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z25apple80211setLMTPC_CONFIGP23IO80211SkywalkInterfaceP23apple80211_lmtpc_config": {
+      "bytes": "5afcb1dc1dc5a2dd72919e54e3b595edc7e21860704b56f69c10478816d27030",
+      "normalized": "b94a741628914842bb9012fe4ffd30ec0236c6648482551301ed29b8cac188d4",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z25apple80211setPOWER_BUDGETP23IO80211SkywalkInterfaceP25apple80211_power_budget_t": {
+      "bytes": "31217b66860770978f92c39f2f63d937c1b9a87c11526644121fd5948d4c9b65",
+      "normalized": "3b9e79f9d1ddece4625fc8e4a9a6a11f807fdf77602227f4e80796306a37bfe8",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z25apple80211setROAM_PROFILEP23IO80211SkywalkInterfaceP33apple80211_roam_profile_all_bands": {
+      "bytes": "4db96de8157a0e9ee034de9a59857f5dad152915ab38c7de0efca1e9799573f3",
+      "normalized": "f48ff04580d4ef147be702af8c36d7600a9faf3e585cce17cb3296571b22c494",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z25apple80211setSET_PROPERTYP23IO80211SkywalkInterfaceP41apple80211_set_property_unserialized_data": {
+      "bytes": "05ba030cbef951888684267106e4d5e9ebb69042d68197a90ac02379e0c04c7a",
+      "normalized": "11a4a9e607b7b15f87f8c651bfeb99279cb206dc72dd88e5c24eca37fcfc129b",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z25apple80211setWCL_ARP_MODEP23IO80211SkywalkInterfaceP23apple80211_wcl_arp_mode": {
+      "bytes": "9417bcf13c16a0ba1bc814df8d108e854ac36e3993500add4b85aaef79f373fb",
+      "normalized": "1aa166e0114f668552d415f152f50471f23b5cf33f201cdefe8de55eacb2e253",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z25apple80211setWCL_SCAN_REQP23IO80211SkywalkInterfaceP21apple80211ScanRequest": {
+      "bytes": "fb64e79a491bd392d0a52d67411d3c516586d645ebad5f98550dfce49dd9609f",
+      "normalized": "64352d12809c84a72e4dc14e43c50c8306b9c890b87b080083248a83d10486ae",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z26apple80211getBSS_BLACKLISTP23IO80211SkywalkInterfaceP13bss_blacklist": {
+      "bytes": "3a8f78c7c27721fe60c7eb3c622653dc9084b6c598bdea52d98299b120c6d442",
+      "normalized": "191330ab7b93bbf4f0fcc6722009d656c8646df803c3ef89dd4474dd312ddc38",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z26apple80211getCHANNELS_INFOP23IO80211SkywalkInterfaceP24apple80211_channels_info": {
+      "bytes": "270b44290c75319c37b8983a61aa0040f0af8dce1892dd372dbbc714b8570c49",
+      "normalized": "027cd8cd1f84adbd0b39d0b5c433e76e5df34a84619e45da6a717e4596ca4a5c",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z26apple80211getDYNSAR_DETAILP23IO80211SkywalkInterfaceP24apple80211_dynsar_detail": {
+      "bytes": "1d352de060a6cb2f35f813c0f6cbba37a8b8bc920d3dee490338213d9b71b26a",
+      "normalized": "9adc150e75eda081149c27d52612eac3913730bbeecf0fd7c328281750e64903",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z26apple80211getFW_CLOCK_INFOP23IO80211SkywalkInterfaceP24apple80211_fw_clock_info": {
+      "bytes": "539c573755b27c74fb577664a1ad1f6e90810b1ca18935325c93670935ce8d2b",
+      "normalized": "a434df72552345b11cb4ba011ca9ac358a5362000306553545c27b1e271c6ff3",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z26apple80211getHT_CAPABILITYP23IO80211SkywalkInterfaceP24apple80211_ht_capability": {
+      "bytes": "7f7df8c88e28024c988eaf2a0307e8616ff3da9db63726bfa60e8d58e8bc7e1b",
+      "normalized": "fc9b8438b875dfbc2c63c4b7944bc5ae088c3fdbf67ab36f3655cbb8d012e9a1",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z26apple80211getRANGING_STARTP23IO80211SkywalkInterfaceP34apple80211_ranging_start_request_t": {
+      "bytes": "0d4cadfcda5f4f271eb81a071e074ff4ac12344eb7dc1c4ef1e38f5ee0c640fb",
+      "normalized": "b8c5f2c5924de7ec7cf7045d7ebdd4484bbeeb29181d73eec01ba80b56b9b6e6",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z26apple80211getTHERMAL_INDEXP23IO80211SkywalkInterfaceP26apple80211_thermal_index_t": {
+      "bytes": "8f1665ce7f3ca6623dbff8b7f3779c91851369328bc9b1ab69dda6946bc5f088",
+      "normalized": "c7c666689d267cd6c63589df91173f08e70635905265ca6957153f82d57f2639",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z26apple80211getTIMESYNC_INFOP23IO80211SkywalkInterfaceP24apple80211_timesync_info": {
+      "bytes": "14b3a59bb117da44291cf186a5574166ae793321b3c3814f99a09a9831328432",
+      "normalized": "3091b308c36d21746193eb8b93135e513eb2ca14bf61be4df6e9887e26aec6a4",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z26apple80211setBSS_BLACKLISTP23IO80211SkywalkInterfaceP13bss_blacklist": {
+      "bytes": "1950069b846981424dc200f2aaafd9cc1cca76c946f80cf282377b96f5ac4751",
+      "normalized": "191330ab7b93bbf4f0fcc6722009d656c8646df803c3ef89dd4474dd312ddc38",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z26apple80211setHT_CAPABILITYP23IO80211SkywalkInterfaceP24apple80211_ht_capability": {
+      "bytes": "5bc75713c0cec9a2a38a08d62e0be0d007aa0806ba41f3dcba566ff070587c70",
+      "normalized": "fc9b8438b875dfbc2c63c4b7944bc5ae088c3fdbf67ab36f3655cbb8d012e9a1",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z26apple80211setLE_SCAN_PARAMP23IO80211SkywalkInterfaceP25apple80211_le_scan_params": {
+      "bytes": "648bece6d9f7c1baff811644d1bc24f3b6f4d94983dcd2262cbbc594b4d21d51",
+      "normalized": "5de1afafceb3b2d8924444c0f14fd7f6fe156441f0d32d5692c2db8b77b4297d",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z26apple80211setPOWER_PROFILEP23IO80211SkywalkInterfaceP24apple80211_power_profile": {
+      "bytes": "b6d3123bec54b4a5ba86bc63a13de15fbf4ea9c48463b77a8b6d253bd9c00492",
+      "normalized": "6ad6d1e18cc1ed0aa076c5c6e7aa43789b6d56a4fa89040333a17208552381c4",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z26apple80211setRANGING_STARTP23IO80211SkywalkInterfaceP34apple80211_ranging_start_request_t": {
+      "bytes": "85727fb489f8a50faad323a8b66375cc5d14dbb012a4132f2d1c974b7a3e64e4",
+      "normalized": "b8c5f2c5924de7ec7cf7045d7ebdd4484bbeeb29181d73eec01ba80b56b9b6e6",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z26apple80211setTHERMAL_INDEXP23IO80211SkywalkInterfaceP26apple80211_thermal_index_t": {
+      "bytes": "4cfa2185856811ecea6d617114e17b69dfa8d8ea901375a64ee765071386bda5",
+      "normalized": "c7c666689d267cd6c63589df91173f08e70635905265ca6957153f82d57f2639",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z26apple80211setTIMESYNC_GPIOP23IO80211SkywalkInterfaceP24apple80211_timesync_gpio": {
+      "bytes": "5d3f92f141b686c02ca77c336d23a4b7c878cef7a7d16ae5bd289a4f5708f0ff",
+      "normalized": "d9690e4634ce74d4f49a6fcfa2e64558513ba509f2267ac5e2b6d568ebeed45c",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z26apple80211setWCL_ASSOCIATEP23IO80211SkywalkInterfaceP25apple80211AssocCandidates": {
+      "bytes": "585aaf02a6b456312545f6610ad8b7f86931dd77afad7390de14bfed1a628c33",
+      "normalized": "2092bc514284fa55151bbaa56efff5f62d771ddc9062a94d0525ee6ad4a10410",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z27apple80211getAWDL_RSDB_CAPSP23IO80211SkywalkInterfaceP26apple80211_rsdb_capability": {
+      "bytes": "faf0c8d87ef7c7927c14b8bb50883a837ea8b4a6036a7e33db3217f32171463a",
+      "normalized": "aabafa728c6987660f570e40fcd7c4a5be3a725b9a3f79530159c1b5d8976bba",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z27apple80211getBTCOEX_PROFILEP23IO80211SkywalkInterfaceP25apple80211_btcoex_profile": {
+      "bytes": "e20bc39ddba611fc8f7b25c0cda5357682a7ce92b9c3463f51e60cf76727516e",
+      "normalized": "a26b7dd2d80eb246ecca7e1d3aa39c5fae2559efed75c81f8c2ae99a0cfcbced",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z27apple80211getGUARD_INTERVALP23IO80211SkywalkInterfaceP30apple80211_guard_interval_data": {
+      "bytes": "775032b6e6ac9cb4a3cb60017cb7d0b2118f01493f54aac21d2717ae6a380d0d",
+      "normalized": "5f30956f4d4734bf0dfa7dda77c6b95e34806251d7c4799c23814d8d8661a6ea",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z27apple80211getMAX_NSS_FOR_APP23IO80211SkywalkInterfaceP37apple80211_btcoex_max_nss_for_ap_data": {
+      "bytes": "d92039958f6e96a106cd9d2e70f0c0059b83bc69fbe0da31943dab5ad42d1ead",
+      "normalized": "ca5187f7e95ef9c2bcd5fa343b3a7ebee5243493f9aebdd0f72e7a12109b26d7",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z27apple80211getRANGING_ENABLEP23IO80211SkywalkInterfaceP35apple80211_ranging_enable_request_t": {
+      "bytes": "b3bf506d0bfd5deb18d47650fe5f4f65828bdde66eb685fae457fe6647fa9b31",
+      "normalized": "a98bc7e101ea055bca8f7987679b8106367b243f824ef3bd8ef81cc19d3580d3",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z27apple80211getTIMESYNC_STATSP23IO80211SkywalkInterfaceP25apple80211_timesync_stats": {
+      "bytes": "3e20c88cc2384319b01069edfed4312e6fc87f80d4bb61761634565eae607117",
+      "normalized": "6cfc1b489c210c45737c1a0a7b7d1aadd0af83de95d52897aa2ffac70f479c10",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z27apple80211getVHT_CAPABILITYP23IO80211SkywalkInterfaceP25apple80211_vht_capability": {
+      "bytes": "c38dd1ba9e73193f10d4c9649558ea042bc481dcd756542f45c01437822a063c",
+      "normalized": "512db7e9d467c6f7eeca8de306e600baee04e2d3193a66e65aaa96bbf38acf66",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z27apple80211setBTCOEX_PROFILEP23IO80211SkywalkInterfaceP25apple80211_btcoex_profile": {
+      "bytes": "a1a298bf0e438b3bb43f6c33f7a46bf073f182f2835aaeb0f1a7078ddf0413a8",
+      "normalized": "a26b7dd2d80eb246ecca7e1d3aa39c5fae2559efed75c81f8c2ae99a0cfcbced",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z27apple80211setRANGING_ENABLEP23IO80211SkywalkInterfaceP35apple80211_ranging_enable_request_t": {
+      "bytes": "928bf426dbb7a9865be0844e0ef399b5b9d1106d3ff7cca5bba75f9dec22a966",
+      "normalized": "a98bc7e101ea055bca8f7987679b8106367b243f824ef3bd8ef81cc19d3580d3",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z27apple80211setSENSING_ENABLEP23IO80211SkywalkInterfaceP27apple80211_sensing_enable_t": {
+      "bytes": "c5880fdcfe5e8399b53ad6841d7f0803893d9273c6142d3bee68bb896dce1d24",
+      "normalized": "308a8b912448167c9e0e1a6c2d8000dd84c0e3e1777c975c846b65610fa76fc1",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z27apple80211setVHT_CAPABILITYP23IO80211SkywalkInterfaceP25apple80211_vht_capability": {
+      "bytes": "7e44fb9f0052c34003af9e092ff34e21c817cbcc0505812005dae9691584cee2",
+      "normalized": "512db7e9d467c6f7eeca8de306e600baee04e2d3193a66e65aaa96bbf38acf66",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z27apple80211setWCL_JOIN_ABORTP23IO80211SkywalkInterfacePv": {
+      "bytes": "14d2796e82cf5e80a440f42b16fb3214f40b2082616a3292c7f144417d9c213a",
+      "normalized": "46782d38393b418ae3ce0c9745ef91f7ef0a40449b1c96fafb640ff3f2cc60b4",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z27apple80211setWCL_QOS_PARAMSP23IO80211SkywalkInterfaceP25apple80211_wcl_qos_params": {
+      "bytes": "f2a322a93919686f478eece56a2cae96a1e77b4f9ce4de85c5e73a4b498346ea",
+      "normalized": "bcfada3ecad30909303610a4749a32055ee2173600151f6efd84a65bfafae86f",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z27apple80211setWCL_SCAN_ABORTP23IO80211SkywalkInterfacePv": {
+      "bytes": "c5bf7919de7f9d7af7492394d283bfa2e34c3fa8f6f37942fd605d9a5be65abd",
+      "normalized": "6ff45eaca0344e1bbfe2fd2583a666983fc5d470ae0095d03403b0691fb4de23",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z27apple80211setWCL_SOI_CONFIGP23IO80211SkywalkInterfaceP36appl80211_sleep_on_inactivity_config": {
+      "bytes": "1fb9db40952765f37b922ab0c70f686499c32c79848bca59c0b91536e6e367d4",
+      "normalized": "5d0d08c835b2fc802fce3b5c33485347d11a2b377613962efbd7783580322974",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z27apple80211setWCL_TRIGGER_CCP23IO80211SkywalkInterfaceP9triggerCC": {
+      "bytes": "4625ef1af821e9b3f97c110016c1f051d38c87a0d771dc8ff463e5390c0c69ee",
+      "normalized": "4c61eecca35b079e7cf172bf3d39b7ac16f397de486a5c482d99185b7f4fdbc2",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z28apple80211getSIB_COEX_STATUSP23IO80211SkywalkInterfaceP26apple80211_sib_coex_status": {
+      "bytes": "184ea06f7b2f443bb3d2341e0c2ee5938a0305bb4b2109049216469d742636d8",
+      "normalized": "4b640df420675aeae7470e61ed29d535f842cb5ee9679e4c281ee21032ef9ad8",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z28apple80211getTXRX_CHAIN_INFOP23IO80211SkywalkInterfaceP26apple80211_txrx_chain_info": {
+      "bytes": "38ed4ef5666a67e08c2cad359039a2dd27b54dbbf99bd63f4f672579994ccd3a",
+      "normalized": "99220fa163e9583afd00f58af691b3f8350623772232a8b2ce8938841022be50",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z28apple80211getWCL_WNM_OFFLOADP23IO80211SkywalkInterfaceP28apple80211_wcl_wnm_offload_t": {
+      "bytes": "e3acf05e1e9674815efb1e412a4d6865fa6de04e7ef7372afc4544f66938e1fa",
+      "normalized": "028f17f02c31324cf1704d08d3552e5619ac6cf6b19d79ce8e189a6300ced0e1",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z28apple80211setDUAL_POWER_MODEP23IO80211SkywalkInterfaceP33apple80211_dual_power_mode_params": {
+      "bytes": "b4dc65d3858446dfa6d1594d194b2e121f759717900325fc906239e6d1d2573e",
+      "normalized": "0dfc98ca8ef6f8b58a519ba55e8573b8e5c3a742a316d8f0d298fe27ce0cebc0",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z28apple80211setFW_CLOCK_SOURCEP23IO80211SkywalkInterfaceP26apple80211_fw_clock_source": {
+      "bytes": "798d81b067098812bd5405994b9f6a632d8aa2f7368432ad584d0f1d9b676f88",
+      "normalized": "3413c1e732985dbb8be587bea0c375455f89e6aa0716c115085df01d521504d5",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z28apple80211setHOST_CLOCK_INFOP23IO80211SkywalkInterfaceP26apple80211_host_clock_info": {
+      "bytes": "2a9969d0fea6f3aa989179bf9a53827aa99c7b824b73dc205780658d8b7f0e15",
+      "normalized": "1f1d603aa217b57597643d64a3716e1e8255b6ae25ae32c422484cb5a938d6c1",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z28apple80211setSENSING_DISABLEP23IO80211SkywalkInterfaceP28apple80211_sensing_disable_t": {
+      "bytes": "46d3772a0834a64a8c88c0a0bd557b4a3eac814dfdf6e8932db6a7418ffb8010",
+      "normalized": "00de42c74512ee140e7d34b9cb4481ec4c5120f3eb6dc0609cb5d9ac25db2fbb",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z28apple80211setTIMESTAMPING_ENP23IO80211SkywalkInterfaceP26apple80211_timestamping_en": {
+      "bytes": "d6b563124952974ad03fe9d0ba144aa0a222f39d0000a1ccb849eda8f87f6b07",
+      "normalized": "fb83b24a0029c6f74c1df9c41c44f05f47aab7fc8a63f849c6c6e1cf8ac0faae",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z28apple80211setVOICE_IND_STATEP23IO80211SkywalkInterfaceP26apple80211_voice_ind_state": {
+      "bytes": "b72a01051c57a29d81535b3f7567d2e4926962ee8a50ee6e4df82ca5b5a0726c",
+      "normalized": "47b90bf97c451499f1f262b08a43c507ecf456176cdf23337150a5281b849077",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z28apple80211setWCL_WNM_OFFLOADP23IO80211SkywalkInterfaceP28apple80211_wcl_wnm_offload_t": {
+      "bytes": "b99ee8b8521abced0a3c59e0203bbc9098ab787cbbf0d9c2a10ec2bd79ce24b2",
+      "normalized": "028f17f02c31324cf1704d08d3552e5619ac6cf6b19d79ce8e189a6300ced0e1",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z29apple80211getCHIP_POWER_RANGEP23IO80211SkywalkInterfaceP27apple80211_chip_power_limit": {
+      "bytes": "4733ae9c0cd630670ef4a4de5815481d058b7092a135eead1c27b813611aeda5",
+      "normalized": "bdd81a89707e6d3608f3a57af64ec5c0c605e43b43fa0238a0d742d63668cdf8",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z29apple80211getCOUNTRY_CHANNELSP23IO80211SkywalkInterfaceP31apple80211_country_channel_data": {
+      "bytes": "87eccb1ba0fb156cf17f921dbc9677335c114617596c95184a309ffbb86a0752",
+      "normalized": "a89890a281c081efef199ca43f07c5ac289fd2890c700ded431d194237a54e6f",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z29apple80211getPOWER_DEBUG_INFOP23IO80211SkywalkInterfaceP27apple80211_power_debug_info": {
+      "bytes": "be6228d0a7ccae76914c8b05ecc710c78ae99c4f51dbdc7d56a220a9bb12d178",
+      "normalized": "054f012f0bf2f0ac6d6ad1803bde35f0952279fcb026c8c609c9593762cb67af",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z29apple80211setINFRA_ENUMERATEDP23IO80211SkywalkInterfaceP27apple80211_infra_enumerated": {
+      "bytes": "d301462e5dbf157fc0eeadb825e752eb8f1518cbbca3f1f2cc47927dcd3b6121",
+      "normalized": "b57367b84edc787b157ea0d2ababadfc632f423404fc79b40c9de0c375937c84",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z29apple80211setOS_FEATURE_FLAGSP23IO80211SkywalkInterfaceP24apple80211_feature_flags": {
+      "bytes": "92ad4cfa994773db61c2d944a0540eadca4aaa01d86253001dc3a78849cc09a5",
+      "normalized": "1cbe77d9602b0f65316f57ae15726661005204248a38522edc13a43e6a44beb8",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z29apple80211setWCL_ACTION_FRAMEP23IO80211SkywalkInterfaceP27apple80211_wcl_action_frame": {
+      "bytes": "9050eaf4248eb3ad9119aac8698ff6d56711482e66db4f3e5ac8d68a40eae19a",
+      "normalized": "b629652a9b7f22969ef2764326190fb371b50f989aa3e1bec70114452853b70f",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z29apple80211setWCL_LINK_UP_DONEP23IO80211SkywalkInterfacePv": {
+      "bytes": "81d4e5787c353ee8da3d09da646f1384a8275cbf456509e455fca08a5ece9143",
+      "normalized": "ae61e751e5860fa5fc54f4a63686a20603121484b5e9af294310434bdb2ec7b7",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z30apple80211getWCL_CHANNELS_INFOP23IO80211SkywalkInterfaceP21apple80211ChannelInfo": {
+      "bytes": "7756b3ed067e53b09fdb834f82477bd1b6e4971e7899f78f0c0a8e7d71b2ed40",
+      "normalized": "a885e076eb4be88d70ee9fa52e181a6a06acd0c44e30bd237ab379cce74b5cf7",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z30apple80211getWIFI_BT_5G_POLICYP23IO80211SkywalkInterfaceP30apple80211_wifi_bt_5g_policy_t": {
+      "bytes": "b14367b98181459b1a71acb78bc4b1cdb9e7bdbf4afc8ac70cf9472824a511c8",
+      "normalized": "19f43c88ecadf933b4315e52780282f82c4d67de7fe3cb1a1f099be3d9b34c36",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z30apple80211setCLEAR_PMKSA_CACHEP23IO80211SkywalkInterfacePv": {
+      "bytes": "454cf364e9152ab5a9a43fcfc616cab65fa7bc672f50a90290eb116b42c5a8d3",
+      "normalized": "acb52a72ad1dcac1572032d00172624e889c90353c68b9515972fee5cc60d7e9",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z30apple80211setDHCP_RENEWAL_DATAP23IO80211SkywalkInterfaceP28apple80211_dhcp_renewal_data": {
+      "bytes": "6aa9312251e2d31dbb305d9ec1d78d47dcba5458d3f49b499a5d6979552dff3f",
+      "normalized": "fb9ba2bfef291c539afb28ab53a09ebbd31e6ba9e9a17f4fcabe4e531f90a5d8",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z30apple80211setEAP_FILTER_CONFIGP23IO80211SkywalkInterfaceP28apple80211_eap_filter_config": {
+      "bytes": "e76b4078876c9dba61c68a48a5b1e8d6ccf2bc2b67ebcdb33a48caedd5045884",
+      "normalized": "d8d913afc0bdf072e269647c82be84f827c77b34150fe4f3030f818fea8c4b58",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z30apple80211setINTERFACE_SETTINGP23IO80211SkywalkInterfaceP28apple80211_interface_setting": {
+      "bytes": "6d4d4a8804ea5a406053f04ae4bdfdc3cd946116f17e5490e2a75024355f0b3d",
+      "normalized": "c6f81b38050c79cdbe7157489a1f2326103062f720d8e56099b2ec900af6a6af",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z30apple80211setREALTIME_QOS_MSCSP23IO80211SkywalkInterfaceP21apple80211_state_data": {
+      "bytes": "3d2fd3f06c3304fd8eadada20535059d78f55d3dc9862c28a0cfc7a02f49bc7c",
+      "normalized": "2a1662490c6a95b7d4a7ea197c0e3b8cba32d3f30925991e6d6bb861e898ca46",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z30apple80211setROAM_CACHE_UPDATEP23IO80211SkywalkInterfaceP26apple80211_roam_cache_data": {
+      "bytes": "05d0963d6e0192c79f1ac237ec0628b231a72a5472b9275a9bfa114ec8b33994",
+      "normalized": "5547fef16e0cc92f427f9d98434d4cb514f60d6d63bd1f6783bbe0846f458933",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z30apple80211setVIRTUAL_IF_CREATEP23IO80211SkywalkInterfaceP30apple80211_virt_if_create_data": {
+      "bytes": "91b2c5b17ae43856448e6b3892a05c02e547105d0b27f4c35a9474b9783c4835",
+      "normalized": "aa645f24c80a6db7720876106b576d8018824d82053537d337c3e52698fe8408",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z30apple80211setWCL_CONFIG_BGSCANP23IO80211SkywalkInterfaceP18apple80211_bg_scan": {
+      "bytes": "51a2ab86ff0b9cdab9a327ca88617325411985d8a5e87c0474864e8a68baf0f5",
+      "normalized": "9be8b60c59bfef27cdf151c3649faf56a724a9c59e723e5bf2059dfe63b012c2",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z30apple80211setWCL_LEAVE_NETWORKP23IO80211SkywalkInterfaceP24apple80211_leave_network": {
+      "bytes": "cd4ae5359efc221211a588adbf1bc561c79c040172807fa7a146c7df14cec7ec",
+      "normalized": "bb2455b240d570fb460f9a2fbbb0637b735f1b57bbf53eb4c068f9e8a437b088",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z30apple80211setWCL_SET_ROAM_LOCKP23IO80211SkywalkInterfaceP24apple80211_set_roam_lock": {
+      "bytes": "6e366a3d24d1953f38d1d9399fe07047e1ca8e5c7df8a78d31822b534ca96af1",
+      "normalized": "ca5b3604bf4a3c81564711c172a78c5af205928e7a00711c9fa4f2957f50f202",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z30apple80211setWCL_ULOFDMA_STATEP23IO80211SkywalkInterfaceP28apple80211_wcl_ulofdma_state": {
+      "bytes": "dcc5e857f1ccb91f0b34ec2fb598d3b47d9817e32367773b7c426fd7e6b552b0",
+      "normalized": "e0904ae7c86c44942d372de11c9453425a150cfa1ecaf90eb299f8df57a62390",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z30apple80211setWIFI_BT_5G_POLICYP23IO80211SkywalkInterfaceP30apple80211_wifi_bt_5g_policy_t": {
+      "bytes": "73eb99976bcd6689f242ce59cec1c640f762ec044f1118644f079c2264fb826e",
+      "normalized": "19f43c88ecadf933b4315e52780282f82c4d67de7fe3cb1a1f099be3d9b34c36",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z31apple80211getCHIP_COUNTER_STATSP23IO80211SkywalkInterfaceP21apple80211_chip_stats": {
+      "bytes": "5ed0769c592f1c2715838066e466a390c5fc8cec6e136f86981054a9b882b4e3",
+      "normalized": "f410526d81e8f63b785d34e475d3cd5d13dc253b10c4b6a1aad7ea115196e08e",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z31apple80211getSUPPORTED_CHANNELSP23IO80211SkywalkInterfaceP27apple80211_sup_channel_data": {
+      "bytes": "42df6d4e833bad734eb83c92976646c634dc8bd860078950a76f665e6c24216f",
+      "normalized": "68870448556ea21b1f5ebf2bdd6952833b47bb8a9aded7e34afd4a270c94a6ce",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z31apple80211getWIFI_NOISE_PER_ANTP23IO80211SkywalkInterfaceP26apple80211_noise_per_ant_t": {
+      "bytes": "8b8741506b61fdde6e4eba880a4a008df45e265d8f1394f451dfe41f7ba0a067",
+      "normalized": "b292c6a9002f439b3b5781953d9fce3fb2c62b27886b0d484568a11020a9febc",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z31apple80211setTIMESYNC_RX_POLICYP23IO80211SkywalkInterfaceP29apple80211_timesync_rx_policy": {
+      "bytes": "a40fcb4204caaa8151addaf0f1658d1d47add4e9678e6ea395845f5225cde199",
+      "normalized": "3a0e0623d673c9ef05fbddee67cc21850f27f5d3a26484588ac604d3e241f098",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z31apple80211setTIMESYNC_TX_POLICYP23IO80211SkywalkInterfaceP29apple80211_timesync_tx_policy": {
+      "bytes": "d018fda02d00cf959e59bf5a799488edee5db46602c5256be1091edaf8adaaf7",
+      "normalized": "6cbe8af737ba11adb39983ae60bc6fd7c70e8fb99fce783442ae115ffdaa1f87",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z31apple80211setTRAFFIC_ENG_PARAMSP23IO80211SkywalkInterfaceP29apple80211_traffic_eng_params": {
+      "bytes": "365d6159aa0bb4440fc3a4707d0320795ffca63cca8b6becb2a320d719183539",
+      "normalized": "6204794cb42cce3109ba142b78e57901d59cf78cb1acc4dec57706b8593f472f",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z31apple80211setWCL_REAL_TIME_MODEP23IO80211SkywalkInterfaceP29apple80211_wcl_real_time_mode": {
+      "bytes": "22896345b70511847620e19300a074d4fca938935552c27074dd9c0c75cea882",
+      "normalized": "56901179abcc1427879c7ec532ca0090028f6a87508c537604854601eefa6413",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z31apple80211setWOW_LOW_POWER_MODEP23IO80211SkywalkInterfaceP29apple80211_wow_low_power_mode": {
+      "bytes": "bd0db331bf79ded0691766d711a4853bdc1085895e370d3b68b9c5a93e70c8f1",
+      "normalized": "41cea78f157d708e6eb78466c5d4ee096176e069e5012cba35747186c6d95787",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z32apple80211getLEAKY_AP_STATS_MODEP23IO80211SkywalkInterfaceP27apple80211_leaky_ap_setting": {
+      "bytes": "1c68e6f976627457f3bc2a9e1aedc6e50af5946f7ff321316fba44033544c9e9",
+      "normalized": "ef82eabbdec31137bdf33bdad51fe75a5b45176e205c9fdb1c00fa34d11be2ad",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z32apple80211getSYSTEM_SLEEP_CONFIGP23IO80211SkywalkInterfaceP30apple80211_system_sleep_config": {
+      "bytes": "e91e1cb990c673147dbe7b0d821625daff325598b4e98fca009c11d1249806f4",
+      "normalized": "a625ac3eeaf271027f2d0bee57fec4ee8fbf692ed06033709501e8e78de63f66",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z32apple80211getWCL_FW_HOT_CHANNELSP23IO80211SkywalkInterfaceP26apple80211_fw_hot_channels": {
+      "bytes": "8ffb6f563e61d6164e30f95572dadb9b2a0390bdc2a8fda6c2bfffd1735074cc",
+      "normalized": "33f296635549ab5cc7da228a7419bc2151e2aeba8e5c9785b519031025dc9711",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z32apple80211setBYPASS_TX_POWER_CAPP23IO80211SkywalkInterfaceP30apple80211_bypass_tx_power_cap": {
+      "bytes": "110cd199314b900587ce536ab74163859b3b7a3947a41149ed2b3fc675fc9176",
+      "normalized": "8a9ca953b1f3996e6add7bfb179e1ba908ec9f683281623155e0b2dbea766e58",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z32apple80211setCONGESTION_CTRL_INDP23IO80211SkywalkInterfaceP40apple80211_congestion_control_indication": {
+      "bytes": "aa4cd524713ca660327358b5bc2fd4b6b7e1ae8e39fd948fefd9f77aea5d485b",
+      "normalized": "61829f00585f21269600cf4bec6a22ed85f0b6d71ee1e03e9cda808334d0c867",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z32apple80211setLEAKY_AP_STATS_MODEP23IO80211SkywalkInterfaceP27apple80211_leaky_ap_setting": {
+      "bytes": "0330bd2141293d768be0884f63ac9b9e9df9d253730518e90ef769b3403ec5c4",
+      "normalized": "ef82eabbdec31137bdf33bdad51fe75a5b45176e205c9fdb1c00fa34d11be2ad",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z32apple80211setWCL_BCN_MUTE_CONFIGP23IO80211SkywalkInterfaceP26apple80211_bcn_mute_config": {
+      "bytes": "017f04f5bc3484d91dffcce521e79d88dc0cc816d9522cbda721ad7772bfa5c7",
+      "normalized": "5e90150ce40577561699fb6ef9daf507a77e0205af635f9e72e83d8d0864d66c",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z32apple80211setWCL_ROAM_USER_CACHEP23IO80211SkywalkInterfaceP26apple80211_user_roam_cache": {
+      "bytes": "8548c756fcb6794461aa8dca5ec4b36c68f47ebbc61f1e7e430b3628c3e00428",
+      "normalized": "7cb5d3296e909710a3dafbe9a047ab63a8dac509a961dff055a805e6b57dcd45",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z33apple80211getOFFLOAD_TCPKA_ENABLEP23IO80211SkywalkInterfaceP33apple80211_offload_tcpka_enable_t": {
+      "bytes": "ac9206e82398106a1d316be5bc9ed052e3317f016e63cfe13c4d792764ae8fed",
+      "normalized": "b3029620b82c457e78ff2cb05e8a91fef0164811029032b4b7c4f40deb6bfa10",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z33apple80211getWCL_LOW_LATENCY_INFOP23IO80211SkywalkInterfaceP27apple80211_low_latency_info": {
+      "bytes": "786f7c219212c4202ffddae20856be82fb2916042c699c6195ed7bc8e157fa2a",
+      "normalized": "467229b8282195b782e5b1d9c251d3f2504d0bdbbfab7c567f4df9cfb588d7a6",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z33apple80211getWCL_TRAFFIC_COUNTERSP23IO80211SkywalkInterfaceP31apple80211_wcl_traffic_counters": {
+      "bytes": "7b9c9dad90eac36bd1d4bb66c18c45549f13d393938e7544d889af2e9f3b6842",
+      "normalized": "8f19a5fde04bc479608a4cdd054a106ddf5750c123b22dccd790b5bd185c58e7",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z33apple80211setOFFLOAD_TCPKA_ENABLEP23IO80211SkywalkInterfaceP33apple80211_offload_tcpka_enable_t": {
+      "bytes": "c062d3577ed6e0eba2491ad5b21afc5deec20324e3555d90bd38577bbd6633aa",
+      "normalized": "b3029620b82c457e78ff2cb05e8a91fef0164811029032b4b7c4f40deb6bfa10",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z33apple80211setRANGING_AUTHENTICATEP23IO80211SkywalkInterfaceP41apple80211_ranging_authenticate_request_t": {
+      "bytes": "3af276c7396035b2b714d7534746facedee57c61274ec7e27f0f63b55df8876c",
+      "normalized": "d563771e1ae7e8d1989663906d1195cac092d57502c7e33dc1e5519ec7030beb",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z33apple80211setWCL_ASSOCIATED_SLEEPP23IO80211SkywalkInterfaceP34apple80211_associated_sleep_config": {
+      "bytes": "d7b3ba0b94591f018d591092a4a4c03194ce3ce8e2410cf4e2927e9fd7722c21",
+      "normalized": "4cf4e791ed49ffe88538ce3b17f3165457900b286aa37f12a4308f8087bd933f",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z33apple80211setWCL_CONFIG_BG_PARAMSP23IO80211SkywalkInterfaceP20apple80211_bg_params": {
+      "bytes": "be7920fd6dd8ce394079f7baf1f3597648c040759f5d002cf8088bf7be513be2",
+      "normalized": "d25fd648f26bf8bc00eac7a34705011c803686fff424581ab5ba3ae941a00664",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z33apple80211setWCL_UPDATE_FAST_LANEP23IO80211SkywalkInterfaceP19apple80211_fastlane": {
+      "bytes": "ef0bfcfa31565d3e9810384804fb2586f8760358a6eca64fb8b3c63221c24079",
+      "normalized": "6d51b3159af8355db1aabc2a957f3c84287fd7f5a52d607c57a3503b991a13c7",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z34apple80211getBTCOEX_PROFILE_ACTIVEP23IO80211SkywalkInterfaceP37apple80211_btcoex_profile_active_data": {
+      "bytes": "31c968493c43897159f1b939b41d0d5a510fb518cc5f439c72c2c1c7937e7dda",
+      "normalized": "d452db47412ba33b55f8c1fe58999f612db0b4e500be807321fb3df972ad3eb4",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z34apple80211getCOUNTRY_CHANNELS_INFOP23IO80211SkywalkInterfaceP24apple80211_channels_info": {
+      "bytes": "c3693ab0a7e3ed841496d113eb73e4767ff41919b797042aba83d0191c72aaa1",
+      "normalized": "5169f2bc9a26a00078ce037502a2e21a62dbbd9ba5f7cdc2dadbe449ffa5bbda",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z34apple80211getDBG_GUARD_TIME_PARAMSP23IO80211SkywalkInterfaceP32apple80211_dbg_guard_time_params": {
+      "bytes": "c28d4f7ef44211bfe3c6fde54fd1427fa4e09957ee5fafe6122e0f7e5e6916fe",
+      "normalized": "1d46dd99aa20621c4a171f6beee90e318bdd44f00013db6b024868a91c6a8f93",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z34apple80211getHW_SUPPORTED_CHANNELSP23IO80211SkywalkInterfaceP27apple80211_sup_channel_data": {
+      "bytes": "00f3c2e69a3865c445de9692c622de0811daf7d0516a4ec8faf23ac6dbdf43e1",
+      "normalized": "e5a72db6910954715c8b52827b772560a0aaee7a6de2e2bf97db4b031e694ce1",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z34apple80211getWCL_EXTENDED_BSS_INFOP23IO80211SkywalkInterfaceP28apple80211_extended_bss_info": {
+      "bytes": "ab28043cb8028483deb93d845fa24c7c8e632688dedc26bd94db450455e83104",
+      "normalized": "634511028cd20f525bf294f3fd00f98524091572b15e5116566ee232303e7ede",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z34apple80211setBTCOEX_PROFILE_ACTIVEP23IO80211SkywalkInterfaceP37apple80211_btcoex_profile_active_data": {
+      "bytes": "d23463228e087233c730b8748de78903f65aa25181dad24e72782f81c119b9a5",
+      "normalized": "d452db47412ba33b55f8c1fe58999f612db0b4e500be807321fb3df972ad3eb4",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z34apple80211setDBG_GUARD_TIME_PARAMSP23IO80211SkywalkInterfaceP32apple80211_dbg_guard_time_params": {
+      "bytes": "e6ba0ddc88fab9b4f980b7c0fe08db2947a5a85b2a53257062971e67606dfda6",
+      "normalized": "1d46dd99aa20621c4a171f6beee90e318bdd44f00013db6b024868a91c6a8f93",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z34apple80211setUSB_HOST_NOTIFICATIONP23IO80211SkywalkInterfaceP37apple80211_usb_host_notification_data": {
+      "bytes": "fd47b06835ca051a23036d8a61e2f8f7617fb4884afb77f2ad6f80bd56f6d50b",
+      "normalized": "644d0406061ac5969a06c97fc0f6d492bb40795c5fc737316509cd8dfc671a24",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z34apple80211setWCL_CONFIG_BG_NETWORKP23IO80211SkywalkInterfaceP21apple80211_bg_network": {
+      "bytes": "ae1a78e44e6d14fcfbcf5b9ffc1c4c966fd0e3648359a41cf19e80f96ddab4e7",
+      "normalized": "8b4574e3aabe34f76ba0a1b1449f6620ccb724d53f78967d4078b8c6afd2758e",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z34apple80211setWCL_LINK_STATE_UPDATEP23IO80211SkywalkInterfaceP32apple80211_wcl_update_link_state": {
+      "bytes": "34b527654557c6ab334af960b8e4e45d4b54c8523f81acd83111ab018b2d138b",
+      "normalized": "2ad2dbf07c6f799dfd2d0c0c846d5b32ff9de685fa126777dfc60b70301aa448",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z35apple80211setMWS_SCAN_FREQ_WIFI_ENHP23IO80211SkywalkInterfaceP24apple80211_mws_scan_freq": {
+      "bytes": "ba94059b664c913b1675a6e750dbe16aa92fd7108310d875050133afe3f68ef0",
+      "normalized": "317c368c243a1120ad248edb8226130eb1f0161c5007c3965b0f2498539e4286",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z35apple80211setSTAND_ALONE_MODE_STATEP23IO80211SkywalkInterfaceP27apple80211_standalone_state": {
+      "bytes": "2071124d566448287334c2d8f64f0673a451d651cf9dc1f89869f474b3e13db7",
+      "normalized": "802c43dd35f882d96af96a23f541b909a56727ca4091f7f10fd935273e8ea426",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z36apple80211getBTCOEX_2G_CHAIN_DISABLEP23IO80211SkywalkInterfaceP34apple80211_btcoex_2g_chain_disable": {
+      "bytes": "ed4126efd31dc09157d55ec295acb5c64b4dcb38a138364fd96c0811d75380c9",
+      "normalized": "3a0d370d975841ecf74f0eb06908d20916eee3be906dfed926b07f902f9719f4",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z36apple80211getWCL_BGSCAN_CACHE_RESULTP23IO80211SkywalkInterfaceP42apple80211_bgscan_cached_network_data_list": {
+      "bytes": "55864b27a4a159a8494a1444a94655490c41503c640593f0ca2aeb1aaa5ce4e9",
+      "normalized": "778d2bc7eb32282130d9acd6501cd14c44f059896ae95f16be8bb0a33b6bffe5",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z36apple80211setBTCOEX_2G_CHAIN_DISABLEP23IO80211SkywalkInterfaceP34apple80211_btcoex_2g_chain_disable": {
+      "bytes": "8f3bb11171a6165c452975757ac43f376d20e63cba056cf6e37060182ce3827f",
+      "normalized": "3a0d370d975841ecf74f0eb06908d20916eee3be906dfed926b07f902f9719f4",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z36apple80211setWCL_LIMITED_AGGREGATIONP23IO80211SkywalkInterfaceP37apple80211_limited_aggregation_config": {
+      "bytes": "540c7a92fe4661ff851c8de04f109647b411bee54a597c5ed38eeed849048cb1",
+      "normalized": "01a018fc4ec2d128448924aeb7c8bd0dc16cf15f5d81a185fb6401139e1d639f",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z36apple80211setWCL_ROAM_PROFILE_CONFIGP23IO80211SkywalkInterfaceP30apple80211_roam_profile_config": {
+      "bytes": "8b37a499b57c81065978f14223e270a9ded4f55192463295d21741071ad745f5",
+      "normalized": "13a364859c904c09b9b3fa5c749599406ccbb780bb50525b882394bbeb19b523",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z37apple80211setBATTERY_POWERSAVE_CONFIGP23IO80211SkywalkInterfaceP28apple80211_battery_ps_config": {
+      "bytes": "7224316ecf1df6c5fcafaaf639ed4ad2fdea37c103c5364ad93ff80b455aaf68",
+      "normalized": "cee14d5f021bff5c122149641f9a57a3e62570a3ded70fbcbacd4ff71eb85bf3",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z37apple80211setMWS_COEX_BITMAP_WIFI_ENHP23IO80211SkywalkInterfaceP34apple80211_mws_wifi_channel_bitmap": {
+      "bytes": "a8f40bbdaa8f76e2626e7a6ce9f3cb1308ea672d796918ae3282bb95e1f83929",
+      "normalized": "2a3ee9f070752d97202d80ee652396b72b8798ba9189bed0c0bd0d663c768a06",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z37apple80211setMWS_RFEM_CONFIG_WIFI_ENHP23IO80211SkywalkInterfaceP26apple80211_mws_rfem_config": {
+      "bytes": "dd63bdc76b9ad9b02eff508b3df9bcd46031a3e1b2b963baeff2330b15001968",
+      "normalized": "64cbfa0b95ab7b2118796050ccbac008b4427fbe70b1eb6905594d7be1078904",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z37apple80211setSET_WIFI_ASSERTION_STATEP23IO80211SkywalkInterfaceP30apple80211_wifi_assertion_data": {
+      "bytes": "4fa4f58fea723e712c5d67bb0cd00c5f97c4eb40dad8b337720ffbae87b7ed30",
+      "normalized": "67a666af96abca468b9da1e187872f306f59e8a3f32053f40528267d261ac278",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z38apple80211getSLOW_WIFI_FEATURE_ENABLEDP23IO80211SkywalkInterfaceP36apple80211_slow_wifi_feature_enabled": {
+      "bytes": "8791240626c61606e125cf30ee7ddfe1ba3f3cf95def0990859400cb959dd655",
+      "normalized": "5668d17c2537eae0ba9d78d3aea624358951cb3f2a4c7ec5150f02350796e2f2",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z38apple80211setMWS_TIME_SHARING_WIFI_ENHP23IO80211SkywalkInterfaceP27apple80211_mws_time_sharing": {
+      "bytes": "3df2fe561a408aa586b5b90afc5da4e44e6f43ba46607ed707b8136473f7eee4",
+      "normalized": "e1dfd3aa903c3fe79161815be183213707016e532754d478b49b3d54d9863866",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z39apple80211getTRAP_CRASHTRACER_MINI_DUMPP23IO80211SkywalkInterfaceP30apple80211_trap_mini_dump_data": {
+      "bytes": "3ff8bf13142d3abe869a9958de8e0470fbdbd2fae59efaf7dafd4bdb8c7c93f9",
+      "normalized": "640fd4fbc7b6ce258e321419664aadbd95f16e6ffea0217e78bd2a5b0684424c",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z39apple80211getWCL_GET_TX_BLANKING_STATUSP23IO80211SkywalkInterfacePj": {
+      "bytes": "1a2883a6539c6cc4726b94b8b1383c0b19a59658e8b7a94595fa6dc622d2d8de",
+      "normalized": "b79b54a84ca191c1b659dfb93cced38f08ea62f6adb01b5388393713d8650ac1",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z39apple80211getWCL_LOW_LATENCY_INFO_STATSP23IO80211SkywalkInterfaceP32apple80211_wcl_low_latency_stats": {
+      "bytes": "de9aa006d95413588eb1369936f23f0b97e4f1f225964955d8522c64dd7c7ce2",
+      "normalized": "26843e98f9da1bfbe8604e908735b6221928ff0974e493bcdd529b65b125c2ca",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z39apple80211setDYNAMIC_RSSI_WINDOW_CONFIGP23IO80211SkywalkInterfaceP37apple80211_dynamic_rssi_window_config": {
+      "bytes": "2482a7e56650c91e26178d9e1a501647b09dd8d5886aacec6305db4a61bee2b4",
+      "normalized": "e134407dc6c25d5141efcb7c346c1edd3c0814374403bcb0292f930e32189782",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z40apple80211setFACETIME_WIFICALLING_PARAMSP23IO80211SkywalkInterfaceP38apple80211_facetime_wificalling_params": {
+      "bytes": "7200caa34f06a0560243525f670a8a583f143e1089c898372ec1c603c8b36f33",
+      "normalized": "7ba4c87fa49dbcb7f563bc55362ae1809283f70f65b3756340396e04b9d514e0",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z40apple80211setMWS_SCAN_FREQ_MODE_WIFI_ENHP23IO80211SkywalkInterfaceP29apple80211_mws_scan_freq_mode": {
+      "bytes": "84179b3d410c4cfc99259c32fabefb6a5cb0e70601a3918ea53bd55c9180a939",
+      "normalized": "4d3bee609de1843ccecac3e64b0b2359f0a6afed0503b9acafce81ab313e83da",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z40apple80211setWCL_CONFIG_BG_MOTIONPROFILEP23IO80211SkywalkInterfaceP28apple80211_bg_motion_profile": {
+      "bytes": "f08e8bbfe11c076a914afd5b96e4d7c75d3823fafe74e63e2e465de13ffecbcb",
+      "normalized": "a8ddf111268daf60a124629a568ca1537dd7cc35c899820387e9c09af227c59f",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z40apple80211setWCL_SET_SCAN_HOME_AWAY_TIMEP23IO80211SkywalkInterfaceP19scanHomeAndAwayTime": {
+      "bytes": "e112619267dd42ad893656b4e84d9facf1f22eec5dab7246c1f76ce05ec98112",
+      "normalized": "eb5a667618bfa4f97af4370029fa1cc8f21babf2204140e8dfb8722dee401aa9",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z43apple80211setMWS_ANTENNA_SELECTION_WIFI_ENHP23IO80211SkywalkInterfaceP32apple80211_mws_antenna_selection": {
+      "bytes": "26db2b596a50eb4a153dab3fd77d72dfab350f87f9284ac517fb14cc9eef1c8a",
+      "normalized": "e893bac6923f8523450287b09ad530a891a30b8e32f4a8c81da1554ad99fc93d",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z43apple80211setWCL_LEGACY_ROAM_PROFILE_CONFIGP23IO80211SkywalkInterfaceP37apple80211_legacy_roam_profile_config": {
+      "bytes": "44e5038ab39b0246abb2551181dc38c9182b2294613573469f93d4f3217ff6b6",
+      "normalized": "b79701563c734b3997d60ebe61dbfce2775b0a2398742991610d40477cb47f6d",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z44apple80211setMWS_DISABLE_OCL_BITMAP_WIFI_ENHP23IO80211SkywalkInterfaceP34apple80211_mws_wifi_channel_bitmap": {
+      "bytes": "60b74cb7821da1ff23161dc101d04c6efbc84604e21efafd432bfad7ccd0fbf9",
+      "normalized": "38308228e017d822a8c15ec41d2a9042c3ffd48bb7ceb0302f418dd1df5d5a6a",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z44apple80211setMWS_WIFI_TYPE_7_BITMAP_WIFI_ENHP23IO80211SkywalkInterfaceP34apple80211_mws_wifi_channel_bitmap": {
+      "bytes": "2034cb2447606ff7f3842ef92ec6a9881ae80ce820c933bfdbae3f230225dec3",
+      "normalized": "3e27ff3b7fe431140b64e8d5408e3d107d848d6ee8b67edc50f7ca563a75a62f",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z45apple80211setMWS_CONDITION_ID_BITMAP_WIFI_ENHP23IO80211SkywalkInterfaceP34apple80211_mws_condition_id_config": {
+      "bytes": "2ec1e4af1e264965f44a8d75ec0d2fc3673d94bb9a4db2a7ac60276f60eda55d",
+      "normalized": "5ff660bea897667be2e381865dd4d93ca5cc8a1ae2e47bbab771b0bc87056903",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z47apple80211setMWS_ACCESSORY_POWER_LIMIT_WIFI_ENHP23IO80211SkywalkInterfaceP36apple80211_mws_accessory_power_limit": {
+      "bytes": "6afd8a4abd16caa0d13176b3478641870a4751b6204ede86da9fb6a2ba9352d4",
+      "normalized": "e4a90d0235a40f65120a2db01b2dc2d32d10946bd85dfd64501cf2dce2aabf8e",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__Z49apple80211setMWS_ASSOC_PROTECTION_BITMAP_WIFI_ENHP23IO80211SkywalkInterfaceP34apple80211_mws_wifi_channel_bitmap": {
+      "bytes": "e19af82501cb2de46d2de076eb67b94617195f4dd722753cc8001f7ef9bae323",
+      "normalized": "569da2b11fe296c5c9fe95c7a5fdc5718610d0a23d9aac5cea28273668c0be09",
+      "extent": 85,
+      "rel32": [39, 47],
+      "selector": [62]
+    },
+    "__ZN10CCDataPipe21withOwnerNameCapacityEP9IOServicePKcS3_PK13CCPipeOptions": {
+      "bytes": "90b2a14b3e1927c6031e8c5907f79221e83d4b78fd6517607173df276cb04a0a",
+      "normalized": "a4b2b6115f2c60a968345006cc22e4f5b9a8a2a2d40f251c490da268daa90c56",
+      "extent": 238,
+      "rel32": [51, 58, 132, 147, 170, 181, 204, 215]
+    },
+    "__ZN10CCDataPipe25initWithOwnerNameCapacityEP9IOServicePKcS3_PK13CCPipeOptions": {
+      "bytes": "7c83af116e951aa2d0e0bf2f5c839e39d8e786479d9e9a903a5e4174288d5452",
+      "normalized": "560dd4da805ae4051b56e3f933591bf131a95840b724b6486048afb1570c46d7",
+      "extent": 294,
+      "rel32": [23, 38, 43, 102, 169, 180, 203, 214, 237, 248, 271, 282]
+    },
+    "__ZN10CommonGlue11sendMessageER17CommonGlueMessage": {
+      "bytes": "aa9c81130e3fb6c631a10ea0b72f2749d61a0c6c0c58a979800adffd328b0a94",
+      "normalized": "42b3ebfe7a1f065c0e9f89cd1c75384009a16d04d76498c49e386279dd2a1080",
+      "extent": 50,
+      "rel32": [39]
+    },
+    "__ZN10CommonGlue14receiveMessageER17CommonGlueMessage": {
+      "bytes": "5a005eb6b701a4dbc39943ec80a0516fdd90a6d51f5bd5d420bb46b56f114524",
+      "normalized": "5277800feec7772554a798828ec8bff22f52eb4e9dc563b75a77076ec7dfee1d",
+      "extent": 760,
+      "rel32": [334, 403, 496, 643, 676, 700, 730, 756]
+    },
+    "__ZN11IO80211Glue15initWithOptionsEP23IO80211SkywalkInterface": {
+      "bytes": "2bfd36fa118761e68171f927313be0b4e592c1de51826b040920d3714d7476bb",
+      "normalized": "f5d4cef37c824d046d2576b8256070e41cad6b7de2b47799b153f762a4768be4",
+      "extent": 1602,
+      "rel32": [133, 138, 339, 362, 385, 421, 484, 518, 542, 550, 606, 622, 630, 662, 817, 850, 875, 968, 983, 1049, 1115, 1181, 1247, 1313, 1379, 1437, 1496, 1542, 1556, 1593]
+    },
+    "__ZN11IO80211Glue22receiveMessageInternalER17CommonGlueMessage": {
+      "bytes": "2eca19c21ab3b6e0c7271d9c5c79b2cdd54722e2d70828fd5679c7d1b148088f",
+      "normalized": "c5782eafa92033e957f7443f65b09000354dd0acf850847a01db1aa1f89ab788",
+      "extent": 116,
+      "rel32": [111],
+      "post_office": [75]
+    },
+    "__ZN12CCDataStream15withPipeAndNameEP6CCPipePKcPK15CCStreamOptions": {
+      "bytes": "2f23522fe842dcd3e43260471576d2ff2e6a877f43da6fe8e803328ddef5486d",
+      "normalized": "992a8a6c1c4b28df2b330bdc993efb9e3d85ac8f56f2b319fcffbe04799f7f6d",
+      "extent": 96,
+      "rel32": [23, 30]
+    },
+    "__ZN12CCDataStream19initWithPipeAndNameEP6CCPipePKcPK15CCStreamOptions": {
+      "bytes": "3c0fafb0fde7b1bc3b183c2c494a1e20d45bad8e8206a8ce86f30f64831ab57e",
+      "normalized": "f317c787c2d2afc97cd7d432e78a1cc4a1c01bac1500c6dd279412249a51b217",
+      "extent": 530,
+      "rel32": [51, 66, 71, 94, 102, 211, 223, 252, 264, 290, 302, 328, 340, 359, 380, 402, 421, 446, 468]
+    },
+    "__ZN13WCLBssManager13setCurrentBSSEP12WCLBSSBeaconb": {
+      "bytes": "8370761d20c1963df75f4ba0a60918f7521cd52b733db14cec62f90c1001a96d",
+      "normalized": "ef70faa0452da499dcc49ac3b819ea6a73f71fb7589e79d6d933f51afa52524d",
+      "extent": 70,
+      "rel32": [26, 66]
+    },
+    "__ZN13WCLController15initWithOptionsER20WCLControllerOptions": {
+      "bytes": "c5ede074f1476a6f0f26c09c5fdfc18a2eedaf5ba1632ddd1e0cfc881f6f444d",
+      "normalized": "352716cf01edae9adc8a882d94131032ccfe9896a93d7f7e52528f3ccd2fbba5",
+      "extent": 994,
+      "rel32": [55, 60, 176, 204, 256, 281, 306, 334, 414, 494, 566, 597, 625, 653, 681, 712, 979, 989]
+    },
+    "__ZN13WCLNetManager13setCurrentBSSEP12WCLBSSBeaconbR30apple80211_bssid_change_reason": {
+      "bytes": "5710e7c7e579b7e8954acdf91abe795d13e61054c752f9ee3830f764a87c2790",
+      "normalized": "ebfcad3e28c381eb1b6701b8770b2e36d3cefe32752a83443161502d4b598e45",
+      "extent": 1370,
+      "rel32": [93, 116, 138, 200, 254, 294, 338, 575, 609, 643, 743, 793, 818, 860, 941, 989, 1053, 1120, 1180, 1222, 1308, 1355, 1365]
+    },
+    "__ZN13WCLNetManager15updateLinkStateEbbbj": {
+      "bytes": "69ec4f7b0feb8ec32b7f14a5826d4da9dd7c212fb1331ec515d30a78df11bfa9",
+      "normalized": "783c237bc9035415ce8c6fc0637bc71bda3808b893c8525d80c2961d3cb74524",
+      "extent": 262,
+      "rel32": [153, 204, 253, 258]
+    },
+    "__ZN14WCLJoinManager15notifyAssocDoneEv": {
+      "bytes": "0dbb0c52b5dc18eb88e2be121bb0d1531d43f97df13941b87a4b073727d91981",
+      "normalized": "0c9e09b8231223945ad7733e90e2ddbb898ed95bea9ea27649cff68af80a791a",
+      "extent": 420,
+      "rel32": [46, 81, 107, 129, 208, 271, 341, 402, 416]
+    },
+    "__ZN14WCLJoinManager16joinAbortHandlerER20bulletinBoardMessage": {
+      "bytes": "32a3522bfa835c729a005d6cb975106b2f6e80ba1c931c95a7f01788c0ac69c5",
+      "normalized": "77e1e277f9410f40c64a73b77f94f493adc8e36a017d62eaf88283c4fb412a06",
+      "extent": 22,
+      "rel32": [17]
+    },
+    "__ZN14WCLJoinManager23handleJoinAssocCompleteEPv": {
+      "bytes": "7382be9add00fb9bc2328fb559071a65ee1d2320e705e3e85fdfb6681ea70485",
+      "normalized": "dfc1f05bf797a78662f40e226c41359ceb451ef2fdc525e14602d3b01b95f4d0",
+      "extent": 474,
+      "rel32": [58, 125, 148, 202, 247, 258, 294, 365, 410, 455, 469]
+    },
+    "__ZN14WCLJoinManager25handleJoinConnectCompleteEPv": {
+      "bytes": "ef1fe6402d1ab926f012adeb790217afa1cb68641cd3b21b1566ad0ac9ab59f9",
+      "normalized": "567818c0f951c6ccba37b9abd5820cb9502e064defea2b4c4ae2feb490063262",
+      "extent": 216,
+      "rel32": [45, 53, 74, 91, 107, 163, 204, 211]
+    },
+    "__ZN14WCLJoinManager27connectCompleteEventHandlerER20bulletinBoardMessage": {
+      "bytes": "e9fa750dee47e5d3dd133c518e694e50e7b16bd62459da8d55ee90c54e697c5b",
+      "normalized": "27c0ff5e6babfc02f37866783216c68288f8d5195e1493b184ec3e2e8f08e9d6",
+      "extent": 142,
+      "rel32": [49, 75, 136]
+    },
+    "__ZN14WCLJoinManager27handleSendCandidateToDriverEPv": {
+      "bytes": "7371fa5f79ed6b3d831d76288023c3febb828d29445e2daf56356f5ab616bef5",
+      "normalized": "c0c3a8393576cda65a665c8fe0d5b13826ea17a2da547a431f526ae95b568481",
+      "extent": 1176,
+      "rel32": [61, 229, 286, 296, 373, 469, 502, 613, 639, 706, 782, 801, 871, 946, 1022, 1070, 1116, 1161, 1171]
+    },
+    "__ZN14WCLJoinManager29authAssocCompleteEventHandlerER20bulletinBoardMessage": {
+      "bytes": "bebe29b91376e744f2b5a18c893528f3d4f5aea65b82965156e19ee4de1bbf1b",
+      "normalized": "0a55a62a5bd7bf298b9154aca867e1d31511e0a0b89995bfd81e15a8c5c50603",
+      "extent": 140,
+      "rel32": [46, 72, 133]
+    },
+    "__ZN14WCLJoinRequest18addAssocCandidatesEP16WCLJoinCandidateP25apple80211AssocCandidates": {
+      "bytes": "71693b670a210e8fa2117f4510c9e94089190fb12f59d0a187d11d982bdc9995",
+      "normalized": "96c2cfbc919eecceb2c14689bc7c972c28ac0b61b17f869210668b1398a0ba5f",
+      "extent": 382,
+      "rel32": [60, 223, 255, 371]
+    },
+    "__ZN14WCLJoinRequest21updateAuthAssocStatusEP22apple80211_assoc_event": {
+      "bytes": "4688e20d4a714271bbad660ba15ae279c01436ccdac29ff22a4990c114e77859",
+      "normalized": "03447c2e7c36211bddb8963d8895bf6604cfaa98924d324a9aa4851e0a2aa804",
+      "extent": 390,
+      "rel32": [144, 165, 224, 262, 386]
+    },
+    "__ZN14WCLJoinRequest23fillAssocCandidatesListEP25apple80211AssocCandidates29apple80211_battery_save_modesR14wnmStateInfo_tb": {
+      "bytes": "0e7d08e65f421aee3506567e846bd4a6b48cec3ae2122235c8a1c6d579ac6ea1",
+      "normalized": "26bd767969c00238ab429db3e8e1005bf1b790ba8b295d4f9b8d1fb28dcd2ee3",
+      "extent": 1114,
+      "rel32": [406, 441, 499, 525, 820, 827, 835, 936, 963, 1009, 1067, 1105]
+    },
+    "__ZN14WCLJoinRequest26updateConnectCompleteEventEP36apple80211_connection_complete_event": {
+      "bytes": "0ff5a068be2a04b548372dd8b3255ff12b4559fafe4480f113737a061a1b0084",
+      "normalized": "ff36c266783419c2859b0a611709e0c61aa23907859df48bdf81cb9104067d4e",
+      "extent": 82,
+      "rel32": [66, 75]
+    },
+    "__ZN14WCLScanManager16handleScanResultEPv": {
+      "bytes": "c70b86f8640b111d84fe4518fdb78e48ce505b5b350d3606f59203b67ee1de29",
+      "normalized": "ee0eff3eaf0928f90aa7fb573ee8e94ddf3a60f4798ae4da7f93c2a0a164235c",
+      "extent": 106,
+      "rel32": [22, 62, 100]
+    },
+    "__ZN14WCLScanManager18initWCLScanManagerER20WCLScanManagerParams": {
+      "bytes": "2dae39df9ba0e3efab8ed5060aaf964d8825d70cc8e928f09a94e5ec98306591",
+      "normalized": "00f02e956aecd7ec1d1e456807ead89724558550a4a07b7e7ea46bf1bfdd146c",
+      "extent": 1070,
+      "rel32": [38, 43, 203, 253, 337, 373, 385, 401, 452, 471, 503, 521, 640, 654, 677, 688, 711, 722, 748, 759, 785, 796, 822, 833, 859, 870, 896, 907, 933, 944, 970, 981, 1007, 1018, 1044, 1055, 1065]
+    },
+    "__ZN14WCLScanManager20scanDoneEventHandlerER20bulletinBoardMessage": {
+      "bytes": "315f964e4d84420afb77d68e79de3d5631f246bc74e8dde2e541438a18f780c5",
+      "normalized": "b5bb743645bf6962993cd1f49382556d599cebd064f532cbad50d4a7d1b39809",
+      "extent": 146,
+      "rel32": [42, 53, 84, 139]
+    },
+    "__ZN14WCLScanManager22ScanResultEventHandlerER20bulletinBoardMessage": {
+      "bytes": "6fbb947dbd09f974dc741f270fcfa439d274fd673c4bbe8b9608545df3f8ce56",
+      "normalized": "2ad165e8d1b3e21022f71dacafd09a660e3e53d691eac2175960524c4ee5feab",
+      "extent": 146,
+      "rel32": [58, 81, 139]
+    },
+    "__ZN14WCLScanRequest23getScanRequestForDriverER21apple80211ScanRequestRjb": {
+      "bytes": "5ffe07f4abae4c5c90c5ef3263725a259441c418b8a4cc4f4c833047c2ca25ae",
+      "normalized": "5196b3e90be9ae3aad67f899ebcb7aaa527d58447fa0846bf0bd0db5ac3673e1",
+      "extent": 246,
+      "rel32": [120, 205, 241]
+    },
+    "__ZN15CCFaultReporter13freeResourcesEv": {
+      "bytes": "0da99a2eba72a174f7543a7aeaf4e0c970279b764c6a5e2167ad602134988730",
+      "normalized": "fc63b8afc45bed4d9cfb31b3c8bd9d77c2fc4c18f251cc30d3f4026c8afaf175",
+      "extent": 250,
+      "rel32": [109]
+    },
+    "__ZN15CCFaultReporter17registerCallbacksEPNS_19register_callback_tEjP8OSObjectPKc": {
+      "bytes": "9ee266c6b4a97b61f83230ee1022f34884e998635fd2bfc7f031154a7c1d57af",
+      "normalized": "1c1522b158b8b08f13672ec11541c7b4f319d2b9b11c4521f230c74b8706778f",
+      "extent": 292,
+      "rel32": [34, 41, 46, 187]
+    },
+    "__ZN15CCFaultReporter18withStreamWorkloopEP12CCDataStreamP10IOWorkLoop": {
+      "bytes": "cb9442ee0014b6b1dbaa409b0dd9ee9bfaf240e7b3499d945afd2948ce23842c",
+      "normalized": "688f0d81abfdbfc58e500b2fb96e717933989437d6f974430f7e19259f635427",
+      "extent": 88,
+      "rel32": [19, 26, 54]
+    },
+    "__ZN15CCFaultReporter19unregisterCallbacksEP8OSObject": {
+      "bytes": "0cd44ed22b53f96d169a0edc3002d40296d39dbfa42c7c220bc52c72c4391b3f",
+      "normalized": "d490df036b841219214e4de2d09f3ccf272eb39e8b0a165082e0a93a3d9b97ed",
+      "extent": 128,
+      "rel32": [106, 114]
+    },
+    "__ZN15CCFaultReporter22initWithStreamWorkloopEP12CCDataStreamP10IOWorkLoop": {
+      "bytes": "ec20d4ee0735a41580a0081893e51d9d6b484d594cfceeffb74143ea4988848a",
+      "normalized": "607da88b52c4373b6a756149ec3b9f2653735076d4f41de91506de13dd4e6b7f",
+      "extent": 1082,
+      "rel32": [91, 96, 146, 167, 194, 213, 248, 273, 300, 344, 356, 378, 399, 414, 440, 452, 495, 516, 543, 618, 639, 666, 733, 741, 782, 836, 857, 872, 910, 987, 999, 1022, 1041, 1078]
+    },
+    "__ZN15CCFaultReporter4freeEv": {
+      "bytes": "e67ec95e7c744d47d60f65bf21380e1752f11330994e510327f0932f02407eb5",
+      "normalized": "25554de65c38dad748605c1022e428fcc724b2c4cdf4cb31aa19882d43ea727e",
+      "extent": 136,
+      "rel32": [24, 51, 78, 99, 104]
+    },
+    "__ZN15CCFaultReporter6detachEP9IOService": {
+      "bytes": "32fe8137d18ca76392efc43faccf1e42cf4cb5a8830ed5d4b3355f2319384bf6",
+      "normalized": "96cbb8a0937aedecd519e69dabbf9e320df00dbbf7dc70dc1c17034f8e2afc8b",
+      "extent": 88,
+      "rel32": [24, 37]
+    },
+    "__ZN15IOSkywalkPacket16prepareWithQueueEP20IOSkywalkPacketQueuejj": {
+      "bytes": "b7ee4adfe5adf4cbfe2cced93d9b616d43c03491de1fa85c8e3409d2552850ee",
+      "normalized": "7149ac0ff01581743cbb3323230e12eeeb6be9ae1c3076c51829a0d597fcdaa5",
+      "extent": 216,
+      "rel32": [68, 88, 102, 136]
+    },
+    "__ZN16AppleBCMWLANCore23getWCL_LOW_LATENCY_INFOEP27apple80211_low_latency_info": {
+      "bytes": "eb0d387969bc2da8baaf96795cd96b930c9dc0fb8691079aa5566e913e64eed1",
+      "normalized": "60525038113bb0530d6835df6a57d764349d192ba05f0ee877d9aab63b554010",
+      "extent": 78
+    },
+    "__ZN16IO80211BSSBeacon20setBeaconDataFromMsgER14BeaconMetaDataPh": {
+      "bytes": "b6b32c697f61a938da0dbe26b119821b8559cd9a385df4b82c983c8d5986f584",
+      "normalized": "c79e49451b21120608b9711bce51b346baf011f5b90a06b4b1c70b00fefd7f4c",
+      "extent": 878,
+      "rel32": [40, 212, 249, 549, 679, 695, 717, 733, 753, 774, 799, 865]
+    },
+    "__ZN16IO80211InfraPeer29initWithAddressAndPeerManagerE34apple80211_infra_peer_address_dataP18IO80211PeerManager13infraPeerTypeb": {
+      "bytes": "f7afc11a4a1bc1dd85ba0cc17658d3a50ae98704a238586e63f2cd8e66c97dc1",
+      "normalized": "98cd22d04b4b39d614c04ab8c6503e2c03c50c60698f42bfe00538c89e29fa98",
+      "extent": 364,
+      "rel32": [50, 55, 101, 334]
+    },
+    "__ZN16IO80211WorkQueue9runActionEPFiP8OSObjectPvS2_S2_S2_ES1_S2_S2_S2_S2_": {
+      "bytes": "3deaf1a0e9cbc1630c57d983edecdf7ef403d5cb4e07b15e68fcf2a2f2366544",
+      "normalized": "294d92d7021fb9fdafb6b7209f7e27a91d773cc144c49e5b0cb6a33c64b59e06",
+      "extent": 18
+    },
+    "__ZN16IO80211WorkQueue9workQueueEv": {
+      "bytes": "8dfee1fa87a94a3643be65015364290bf35d1fc604b59d49e2bdd53146b77120",
+      "normalized": "aa68c50a14d951cd588c02dd752ae05e7bd0e0112494b1152c459fa7ee6ce605",
+      "extent": 118,
+      "rel32": [10, 20, 30, 41, 59, 92],
+      "relative": [
+        [82, 4, 1]
+      ]
+    },
+    "__ZN17IO80211BssManager13setCurrentBSSEP16IO80211BSSBeaconb": {
+      "bytes": "724540f57be529d5c93674adaab19b53e3db372cf8d89c90ce5fee3f43e605f0",
+      "normalized": "1aeed7d3d9a9d7aff80971e521b6f6ae197e033f619c4aa0696e2e98e86eca6f",
+      "extent": 216,
+      "rel32": [147]
+    },
+    "__ZN17IO80211Controller11postMessageEP23IO80211SkywalkInterfacejPvmb": {
+      "bytes": "3889487a370095d4837fe1e8d07f8fd146ceac28c9012e8b54af09e34419452c",
+      "normalized": "edfab21929b5fa8190556396b77dddf43461865384ad062f373c2f4258ee07c1",
+      "extent": 32,
+      "post_office": [14]
+    },
+    "__ZN17IO80211Controller13getPostOfficeEv": {
+      "bytes": "02ce23145a4ffce8f225d2e399790ed30830c5a9d14e9e0c048cafb47b283c19",
+      "normalized": "40a381c91409a9b5e9dd1ab2b3eda832297b7a8bd62f9de7916e0002826b0bbf",
+      "extent": 20,
+      "post_office": [14]
+    },
+    "__ZN17IO80211Controller15attachInterfaceEP8OSObjectP9IOService": {
+      "bytes": "9f10fe8cf1cca1aa63853a095e7635045c670252bbe50f70c77a58f1c512afed",
+      "normalized": "6a540b1cb4dfc927c69500a1aab8343b91000c0db21b83864d16196b3eebce94",
+      "extent": 124,
+      "rel32": [19, 27, 103]
+    },
+    "__ZN17IO80211Controller15postMessageSyncEP23IO80211SkywalkInterfacejPvmb": {
+      "bytes": "a5240bb104ab0305d437dd2df761d79df9dba5a286c724036df894929ab0d6a5",
+      "normalized": "6f9fb2c64dd249463e5b0fd2b2a2167f7c9c5cc1d08d4ffd5f029a8e542bd037",
+      "extent": 32,
+      "post_office": [14]
+    },
+    "__ZN17IO80211Controller16CreatePostOfficeEv": {
+      "bytes": "d451ecf656534436876d5cb1206ba62c6dfe1af4c85b8ad8f4d0385eb0997ee5",
+      "normalized": "987799cfc036b916e75e288952895e6f66de47eb5c77a079053428efdbf5b50e",
+      "extent": 22,
+      "rel32": [18]
+    },
+    "__ZN17IO80211Controller16getDriverTextLogEv": {
+      "bytes": "b4c96446f578fb975b7d1b393013572f1b0edd28c71536d0f3be43d6142c5121",
+      "normalized": "6d01bf9aa018c37afe5ac9a964e81d0eb1db945041ff2a4cafe8512f1c8dd78c",
+      "extent": 506,
+      "rel32": [107, 164, 226, 241, 262, 330, 400, 414, 494, 501]
+    },
+    "__ZN17IO80211Controller16setMulticastListEPK10ether_addrj": {
+      "bytes": "98bbbcb705f834dd29c76767fe0c3cb90a15bbbc235e7dfa742ff7d6f0c8625f",
+      "normalized": "965752374735456785940026f8608f27357aed897459b2d275eb5dec896d1f25",
+      "extent": 12
+    },
+    "__ZN17IO80211Controller26getPrimarySkywalkInterfaceEv": {
+      "bytes": "59e25a4aa89d8b59065d311acee1161b83a23af26be6d10b45f323a18ce8f35a",
+      "normalized": "10a1bd5349ee523fcda93d196ec15747197717fed35ab5a5b661f4b9713d7f10",
+      "extent": 32,
+      "rel32": [21, 27]
+    },
+    "__ZN17IO80211Controller4freeEv": {
+      "bytes": "828dfc6938a1eee975709477bbc7940ad9741815aa28ca595ee9fd87ccff86c5",
+      "normalized": "31d5aba666faab9e95e8f777e6875d349fcdf2ce2bc62f01fa630c743f6650c7",
+      "extent": 522,
+      "rel32": [24, 184, 299, 346, 362, 439, 464, 469, 507]
+    },
+    "__ZN17IO80211Controller4initEP12OSDictionary": {
+      "bytes": "890d8e20caa0ee6af17a178e7a2552ec6757aa3b0894c85f76a7d8d5ceee2382",
+      "normalized": "de0b3a8adfd09aca4cb22a4ab1235b3351525802cd082582d3c65253e377d743",
+      "extent": 510,
+      "rel32": [50, 59, 66, 71, 92, 127, 212, 219, 226, 233, 257, 297, 347, 381, 400, 446, 505]
+    },
+    "__ZN17IO80211Controller5startEP9IOService": {
+      "bytes": "0e86be064cf3601262111957efb31e67670dde7ce7299b91bf98e786d090180b",
+      "normalized": "95f0cb5cd50080f0845c22d8e5dd20b355865ef9068f1e4c084a879b784f9488",
+      "extent": 1502,
+      "rel32": [33, 42, 109, 114, 121, 131, 138, 160, 175, 182, 197, 204, 219, 224, 271, 294, 304, 343, 348, 372, 391, 402, 431, 485, 516, 548, 581, 589, 613, 639, 649, 660, 667, 682, 707, 738, 785, 814, 848, 889, 923, 952, 986, 1015, 1046, 1054, 1076, 1096, 1167, 1183, 1238, 1269, 1300, 1335, 1347, 1428, 1466, 1492],
+      "relative": [
+        [99, 4, 1],
+        [277, 4, 1],
+        [310, 4, 1],
+        [317, 4, 1]
+      ],
+      "post_office": [1139]
+    },
+    "__ZN17IO80211PostOffice12sendMailSyncEP23IO80211SkywalkInterfacejPvmb": {
+      "bytes": "fb5fda1a3acd7216c630d35c16e8c81bdb04a579ce950c508d66e383ed8adee3",
+      "normalized": "d941abd40ce26897e31e75b14439028732f5023f2343cea0d5f0f1f7e53f00a4",
+      "extent": 102
+    },
+    "__ZN17IO80211PostOffice14deliverMessageEP23IO80211SkywalkInterfacejPvmb": {
+      "bytes": "2e85ffc0373942c07ed7d06ed4cf9f2d128f316f30b83aff7b4f3c6131d54c9f",
+      "normalized": "7539f3508a29199b22104df17951a2d76d3ea0d12bac1a59e28740b154c76e36",
+      "extent": 32
+    },
+    "__ZN17IO80211PostOffice14initWithParamsEP16IO80211WorkQueue": {
+      "bytes": "199b1f752bd618d1c1889c62db9dc327bf1e3da2018c65db3f93fecf5a550ae9",
+      "normalized": "777278fcc5a6a2387d51ad7fe4856a669e3e8c265a07a7e688f854c82d85a23c",
+      "extent": 118,
+      "rel32": [33, 38, 63, 79]
+    },
+    "__ZN17IO80211PostOffice14outForDeliveryEv": {
+      "bytes": "d09e85d5eb809bf6f627e9c66b6a9d0dd7947dcc21a04d1543b9262fa32f4728",
+      "normalized": "a42dfce4b0119691b7b1360dc3c68b8f50c6f4cf5f5e1d06e719e2e1a121b82c",
+      "extent": 160,
+      "rel32": [116]
+    },
+    "__ZN17IO80211PostOffice15allocWithParamsEP16IO80211WorkQueue": {
+      "bytes": "f64fa2f488977b74ba1799eafb35362d8670694fa20e7822f1eae9eb4447b884",
+      "normalized": "cbbde3e8ddb0088abbf31602c3cde310cb5bc5e2497613f49704f81856565cb5",
+      "extent": 114,
+      "rel32": [16, 26, 36, 47, 65]
+    },
+    "__ZN17IO80211PostOffice4freeEv": {
+      "bytes": "d265cedc980c3720149388d726fa5340522e6c9e72c5d689bf26d4d14ff484a8",
+      "normalized": "597666c9320ed08a0468100e68ab1ec007ca0162636341e523ec447cc6dbbc12",
+      "extent": 174,
+      "rel32": [74, 126, 131]
+    },
+    "__ZN17IO80211PostOffice8sendMailEP23IO80211SkywalkInterfacejPvmb": {
+      "bytes": "c56373aa4c952bd71d446aafd69a9fd8b84f6687dcc127ca53f2515943cb799d",
+      "normalized": "8d6563dbaf5321de11e757b367657f787e5b27258371c8e8549e701b73c645ac",
+      "extent": 296,
+      "rel32": [56, 100, 111, 167, 272]
+    },
+    "__ZN17WCLScanCacheStore14initWithParamsER27IO80211ScanCacheStoreParamsP13WCLController": {
+      "bytes": "2a9d5132e384a832d1344e5612b731308027d2dfcbed1c17e35635c224837f44",
+      "normalized": "f9383cddd5e9b897893a838046b3c178ed9a3d16e78bdab8fdea95ba082a347c",
+      "extent": 362,
+      "rel32": [22, 27, 105, 133, 166, 202, 213, 236, 247, 270, 281, 304, 315, 341, 352]
+    },
+    "__ZN18IO80211PeerManager10removePeerEP11IO80211Peer": {
+      "bytes": "d0b086a7a6b1ee5578e955fbed324ab373348884d90e6113ed884fa915271e2e",
+      "normalized": "4f68469a95b8a4a3d3c044aba93156636ed623d1633a636ea5135ffc6fe9a993",
+      "extent": 554,
+      "rel32": [95, 201, 345, 435, 443, 490, 549]
+    },
+    "__ZN18IO80211PeerManager10removePeerEPh": {
+      "bytes": "5bcd4a59c2a0ab0fb34df7ef13be9092073ce8aa74099eeb50f15336e287e848",
+      "normalized": "b3abb9052a83b67e8cf0d4281e8bb7e51c600d0ef1a5d7fd94d55496bfc3bf24",
+      "extent": 246,
+      "rel32": [79, 99, 170, 182]
+    },
+    "__ZN18IO80211PeerManager14removeAllPeersEv": {
+      "bytes": "a5303d557f75344535882ca5cb7ae724010003e9e95fb4b8622e6d9b88bdb522",
+      "normalized": "540aa18906fa311cf9f045f5ed130856e36cae662092c86ef8ced06c7999fabd",
+      "extent": 347,
+      "rel32": [92, 119, 139, 297, 307, 315, 343]
+    },
+    "__ZN18IO80211PeerManager17initWithInterfaceEP23IO80211VirtualInterfaceP23IO80211SkywalkInterface": {
+      "bytes": "2757296460c765c87d1b2c3bd6d7af0b983847e127a8a6dac9f41469b83fb64f",
+      "normalized": "98a4c642a1f8dbda248a3f8482f7a293f5f904c78764d6a1702c0db7062211a9",
+      "extent": 5112,
+      "rel32": [55, 70, 75, 105, 116, 156, 181, 221, 293, 314, 333, 354, 452, 570, 618, 639, 667, 712, 733, 768, 794, 815, 850, 876, 897, 932, 958, 979, 1014, 1132, 1177, 1272, 1285, 1293, 1312, 1393, 1440, 1451, 1478, 1579, 1584, 1602, 1635, 1664, 1689, 1709, 1714, 1725, 1758, 1787, 1812, 1876, 1884, 1984, 2003, 2030, 2095, 2116, 2124, 2168, 2195, 2211, 2260, 2320, 2346, 2376, 2413, 2455, 2527, 2569, 2670, 2699, 2728, 2757, 2786, 2806, 2875, 2908, 2937, 2988, 3004, 3047, 3063, 3091, 3160, 3184, 3293, 3323, 3356, 3384, 3419, 3441, 3467, 3493, 3520, 3542, 3576, 3598, 3683, 3694, 3702, 3710, 3854, 3874, 3903, 3931, 3971, 4016, 4030, 4097, 4116, 4155, 4217, 4255, 4297, 4338, 4404, 4446, 4484, 4526, 4564, 4606, 4644, 4686, 4724, 4766, 4804, 4843, 4895, 4923, 5068, 5082, 5108],
+      "relative": [
+        [3138, 4, 4],
+        [3148, 4, 4]
+      ]
+    },
+    "__ZN18IO80211PeerManager7addPeerEPh": {
+      "bytes": "4e768a83cce79f454dfedac6c874925c030c69ee3d76b4e03f7c8ed58da6d940",
+      "normalized": "8e00e13fe345c06dc4f17803439c2096554206eef65fd4327a6cec60fc61c48b",
+      "extent": 846,
+      "rel32": [128, 245, 265, 294, 337, 431, 470, 486, 520, 543, 604, 628, 673, 682, 690, 747, 820]
+    },
+    "__ZN18IO80211ScanRequest23getScanRequestForDriverER21apple80211ScanRequestRjRyb": {
+      "bytes": "d3c24872331c1c1728fd51f02f187fe793d77a8008d0b9e09f09aed449fb2ea9",
+      "normalized": "99745cc5ceab8ff8576c22660b63fddd74634fad597b31ebf68221ac2e2095da",
+      "extent": 1832,
+      "rel32": [149, 189, 328, 337, 360, 369, 490, 499, 563, 572, 607, 616, 642, 659, 827, 836, 871, 880, 929, 938, 987, 996, 1045, 1054, 1103, 1112, 1142, 1247, 1256, 1275, 1284, 1308, 1317, 1329, 1338, 1384, 1402, 1582, 1591, 1668, 1679, 1728, 1737, 1775, 1784]
+    },
+    "__ZN19IONetworkController18setHardwareAssistsEjj": {
+      "bytes": "98bbbcb705f834dd29c76767fe0c3cb90a15bbbc235e7dfa742ff7d6f0c8625f",
+      "normalized": "965752374735456785940026f8608f27357aed897459b2d275eb5dec896d1f25",
+      "extent": 12
+    },
+    "__ZN19IONetworkController20allocatePacketNoWaitEj": {
+      "bytes": "1c1cd216ba07bf9924fe26cbb3f7c759e1e11a0c1b7096773a806dc23c8a052d",
+      "normalized": "037d41aabfa2d6fc9155db25bc36f97ba5ae95c08100ce42a76114f690379563",
+      "extent": 30,
+      "rel32": [25]
+    },
+    "__ZN19IONetworkController5startEP9IOService": {
+      "bytes": "61be8cff8e29a483662cc3bbd90306a96be0efc0b82c742146de1f5594b49196",
+      "normalized": "5c1a18b055d6f74618b72c1cd4c78c7abf5bb97fe293f5c570db9d96685b9e8e",
+      "extent": 762,
+      "rel32": [42, 52, 89, 113, 136, 143, 170, 177, 212, 273, 324, 353, 464, 477, 752]
+    },
+    "__ZN20IO80211FaultReporter15allocWithParamsEP15CCFaultReporter": {
+      "bytes": "f216992e4edd9ff3a3ccac5dca0cc614cbc9b8cce631e0aaad8d353a9b3dcb2c",
+      "normalized": "aa62b4f85ffac153c3fc12545b60dde3ef755165964b07421cceb5558d6c4e3c",
+      "extent": 110,
+      "rel32": [16, 26, 36, 47, 65, 76]
+    },
+    "__ZN20IO80211FaultReporter17registerCallbacksEPN15CCFaultReporter19register_callback_tEjP8OSObjectPKc": {
+      "bytes": "36c82bf70c805c43865ff8219cf22bed262005f3217bbda68f787b69a85615c6",
+      "normalized": "3f102b3886b6321e9280408f8406bdc4f47c954448c0a1ca9ebf0c03d68c20ff",
+      "extent": 18,
+      "rel32": [13]
+    },
+    "__ZN20IO80211FaultReporter4freeEv": {
+      "bytes": "e94b1c8c032d6be61478920b89a1ad2b839b03cf53997048025d589b01f664b5",
+      "normalized": "8b6e8e736e3645d972a0ae4e5bc93fa791a0c69c49b0cec0267e4a94f11a951f",
+      "extent": 78,
+      "rel32": [11, 59, 64]
+    },
+    "__ZN20IO80211FaultReporter4initEP15CCFaultReporter": {
+      "bytes": "89408f642cea6b691a74a642aa975457277af5a2b906721bf4262d991ae2a037",
+      "normalized": "8432a8f6049dee1795b53da1acc76f9c26618e808774f836ecd900ef0dcc89fe",
+      "extent": 76,
+      "rel32": [16, 21, 72]
+    },
+    "__ZN20IOSkywalkPacketQueue14notifySrcQueueEbPS_j": {
+      "bytes": "0d5b5d182524b80cd759cf4c9ab50d1f416358a5f27ff277dcf0683839a9c53b",
+      "normalized": "2e3e738c758c9698b29e21ee1ea7e55dfa8b6c1e0f3858787769aec477220a1b",
+      "extent": 116
+    },
+    "__ZN21IO80211InfraInterface14getScanManagerEv": {
+      "bytes": "4598f314f08815ccd5f4aa7e88601ac1419f5fca43fbe5f89d67c9fc201c09ff",
+      "normalized": "0969cff3e4729feef2136d4df6817aa38dbc9fc61c24f9fe28c5aee5714a1900",
+      "extent": 16
+    },
+    "__ZN21IO80211InfraInterface18setInterfaceEnableEb": {
+      "bytes": "0c0e09b65f214af1a0ffc3715ccbdf239b097b571f4074aa38016a4308875af1",
+      "normalized": "526130308ea9b51b8829e5a403da10e277377203a44872182d75e57e0e991758",
+      "extent": 432,
+      "rel32": [55, 81, 110, 176, 201, 227, 271, 285, 396, 427]
+    },
+    "__ZN21IO80211InfraInterface19prepareBSDInterfaceEP7__ifnetj": {
+      "bytes": "265657c326a4fb9af8340250ccbfc8e65fd925cccb2cc2d13683527ccac819a5",
+      "normalized": "b1f153b9c5810fcd81802084f61c3e072f5906abe9ebafad3ee74622a091c483",
+      "extent": 364,
+      "rel32": [36, 110, 124, 198, 244, 269, 277, 290, 348, 360]
+    },
+    "__ZN21IO80211InfraInterface19setCurrentApAddressEP10ether_addr": {
+      "bytes": "c1053bc3d5a5d8e01b7758a815c66bb3b135fdbceaa1e3fe8335daa15b1ce789",
+      "normalized": "778997dffbda0490fdfe46b2af951bc6338daac74ba85d987db9b27cdbc0f6b6",
+      "extent": 150
+    },
+    "__ZN21IO80211InfraInterface5startEP9IOService": {
+      "bytes": "99a07663fc5094e5d055ce2d674ffe77459e2a312002f97528a0be38d3b493cc",
+      "normalized": "03200770ada10d570092340cb46a52ea7832d424df9da301efc26e1feb83946c",
+      "extent": 902,
+      "rel32": [31, 56, 96, 178, 209, 245, 276, 307, 357, 367, 378, 385, 400, 436, 495, 550, 595, 608, 675, 688, 814, 854, 871, 897]
+    },
+    "__ZN22AppleBCMWLANBssManager13setCurrentBSSEP21AppleBCMWLANBSSBeacon": {
+      "bytes": "82840da477a72430feea06f6aae17de6884e9a1f0d5170551d9f1ab3643268ae",
+      "normalized": "33c89228ccfa1c292632a60721e99ae5540614d90019fbf0b1ec9b5d6e262537",
+      "extent": 626,
+      "rel32": [51, 65, 108, 160, 222, 273, 331, 381, 408, 465, 491, 539, 580, 604, 622],
+      "relative": [
+        [166, 4, 1],
+        [418, 4, 1]
+      ]
+    },
+    "__ZN22IO80211MacAddressAgent13setMacAddressER10ether_addrjb": {
+      "bytes": "a8d2b9957b3c8ce922bd13b6589d88ee6f0aaef9a37fcf4f72b759c88e1bc6a4",
+      "normalized": "20ba089cfb80ec50c02fc1f44d5ac793385f06cf9176a126e3fd8f974c4fba4d",
+      "extent": 690,
+      "rel32": [139, 177, 245, 308, 392, 491, 531, 586, 626, 675, 685]
+    },
+    "__ZN23AppleBCMWLANJoinAdapter10handleAuthEP14wl_event_msg_t": {
+      "bytes": "3603c1b1ca07f35321c153ed6bb093838c35bb373bc6ff6bb1b60d8234367b36",
+      "normalized": "6c566262e3472fb2918cc314f569a0fcf8a0b37680176b1227f3aee8f219d066",
+      "extent": 1108,
+      "rel32": [112, 137, 177, 200, 222, 246, 274, 294, 337, 394, 421, 468, 493, 647, 778, 848, 885, 905, 927, 958, 979, 999, 1090, 1104]
+    },
+    "__ZN23AppleBCMWLANJoinAdapter11handleAssocEP14wl_event_msg_t": {
+      "bytes": "c9ce052aa30e8f70e65873dda9ed7b6a94dfdc1f9a3f25d43ee42dd6373d7ff2",
+      "normalized": "b0ee1e991af14a31e0f0f16fbf7045a7b05c5f06a6eb72078e13e7b4893ad29e",
+      "extent": 1152,
+      "rel32": [116, 141, 181, 204, 225, 245, 269, 293, 340, 396, 427, 466, 491, 673, 799, 821, 891, 928, 954, 971, 995, 1012, 1036, 1130, 1148]
+    },
+    "__ZN23AppleBCMWLANJoinAdapter19sendConnectCompleteEv": {
+      "bytes": "434ac23de75ce9926df6e8d64e6bb0aa4211afd9fe7502c89b9ab30c799b73f7",
+      "normalized": "a3b5a817c6a1700528e527bbfd44b48d2300550d26d10a48a9b6ed21a4e73a28",
+      "extent": 284,
+      "rel32": [96, 231, 280]
+    },
+    "__ZN23AppleBCMWLANJoinAdapter23getBSSInfoAsyncCallbackER9CommandIDiR16CommandRxPayloadPv": {
+      "bytes": "b2f8ccbebc1ae1a897ca75a820cfddf9dd78e167af58e9fb0b98739901ed6772",
+      "normalized": "143b15582d7b055b70908f78f2bbb7f22b18272f62fcb42b021b719503151513",
+      "extent": 744,
+      "rel32": [46, 89, 135, 179, 272, 288, 313, 341, 402, 432, 529, 565, 624, 695, 730]
+    },
+    "__ZN23IO80211SkywalkInterface4initEP9IOServiceP10ether_addr": {
+      "bytes": "18e296c7ea92bb32f99c2e99ad30350e0fb145f4ea29b990eac6fba831496d64",
+      "normalized": "cd3612b6f154a82d11f4c46e38823c5b6935f093f82ccbd8834d8f935dbb232c",
+      "extent": 176,
+      "rel32": [33, 42, 85, 141, 150]
+    },
+    "__ZN23IO80211SkywalkInterface4initEv": {
+      "bytes": "a3b562a9cee9f3164c76263b693dba105d9ff25264961df6bdef118abafa570b",
+      "normalized": "78dfe87d350fd3a8ce7e936bc71488ecf3a4496fa38e34e0a1b7b21b9be5ecc6",
+      "extent": 84,
+      "rel32": [26, 35, 71]
+    },
+    "__ZN23IO80211SkywalkInterface5startEP9IOService": {
+      "bytes": "2c9b637a4b090dd12922fb365ffb18409f49b9a28d88d5a586f041e636028909",
+      "normalized": "d6f2219753cb48f986a9ac94736442c17531d1239e2174f00d76cfb0eb0b33c5",
+      "extent": 1828,
+      "rel32": [103, 116, 153, 161, 267, 325, 398, 410, 436, 448, 484, 506, 535, 564, 611, 660, 698, 721, 766, 784, 850, 922, 946, 1010, 1030, 1069, 1108, 1142, 1191, 1223, 1277, 1307, 1317, 1345, 1383, 1426, 1468, 1480, 1506, 1518, 1541, 1571, 1613, 1638, 1660, 1683, 1695, 1728, 1739, 1790, 1818, 1823]
+    },
+    "__ZN24IO80211ControllerMonitor18setDriverAvailableEPvm": {
+      "bytes": "ee52f359290109d80cee79a4342a18ca2e90a17a44e97e1b940748ae2e66c683",
+      "normalized": "793eba8a2ba75af5e6f83af86b2a11f2484830a864aa549d2b8dfe5152a1c6cb",
+      "extent": 282,
+      "rel32": [75, 129, 169, 218, 230, 239, 255, 267, 276]
+    },
+    "__ZN25IOSkywalkNetworkBSDClient20prepareNexusCallbackEP10kern_nexusP7__ifnet": {
+      "bytes": "a4396eb149bdcc2c17383b994fe12b4a85c0e3399dc5520bc7eabfcd678a8fc7",
+      "normalized": "41d1ed68ffa73fb059530ff5c1d86009315301e71cd9755b45a9814ee92f1a99",
+      "extent": 92,
+      "rel32": [17, 44]
+    },
+    "__ZN25IOSkywalkNetworkBSDClient5startEP9IOService": {
+      "bytes": "24b2224138397020da2500d6c84c11f71a1a1362358def5185ef5b828d3ee220",
+      "normalized": "250fc0190068877e882e3b81989e9249d5a90c2d309d3baff6bc095612341dc0",
+      "extent": 1920,
+      "rel32": [98, 134, 278, 283, 298, 309, 436, 571, 585, 599, 614, 680, 811, 822, 852, 860, 906, 1152, 1177, 1205, 1257, 1268, 1282, 1500, 1519, 1538, 1550, 1615, 1630, 1663, 1767, 1811, 1846, 1862, 1915]
+    },
+    "__ZN25IOSkywalkNetworkInterface14ioctl_gifmediaEP7__ifnetjPv": {
+      "bytes": "75487c70fe8fcca5bdd4e11a5e2e67474dd5d273451a46d3da4069c069e3e66c",
+      "normalized": "cf6b58dc52ac81794dd3b0914aad00dabf0338d5b3780fd7cfc3cf91112b4f3e",
+      "extent": 386,
+      "rel32": [105, 178, 290, 305, 329, 363]
+    },
+    "__ZN25IOSkywalkPacketBufferPool12initWithNameEPKcP8OSObjectjPKNS_11PoolOptionsE": {
+      "bytes": "f4a727929472de27a2fd3bca5b10ff6165cd8147b9f33d9cccfb6c6f7add15b3",
+      "normalized": "67029cc23c8f6ce937f68074df2757b3c939b549a2dfedb9619dbacd35a5fc49",
+      "extent": 1134,
+      "rel32": [107, 121, 139, 162, 167, 185, 215, 225, 522, 537, 560, 575, 606, 631, 758, 791, 957, 962, 1130]
+    },
+    "__ZN25IOSkywalkPacketBufferPool12initWithNameEPKcPvjPKNS_11PoolOptionsE": {
+      "bytes": "540e0e2a9962ea51b23bb324f92a4279f46a2e3a1c2e90d0333d200cde7f109d",
+      "normalized": "e75ee9fa340587e0cc99e15c8a120bd246f25f69bc4c3b961a22d78a225d9019",
+      "extent": 18
+    },
+    "__ZN25IOSkywalkPacketBufferPool22completePreparedPacketEP15IOSkywalkPacket": {
+      "bytes": "8bd26d662e7b31c4a0701e051db887a07777fbaa0b32ae98944c01908ee7c956",
+      "normalized": "e83064a6e5eff310202c1143db51c5ab936e077fc5d67c91f73dd9bb2b8afd42",
+      "extent": 100,
+      "rel32": [14, 44]
+    },
+    "__ZN26IOSkywalkEthernetInterface19setLinkLayerAddressEP10ether_addr": {
+      "bytes": "70c1bfe06aec8b83a68a9d047d73075a5b25fc1b62f728a49c8597ce4191cb1a",
+      "normalized": "89d17ec55c8333e5f6e561d8ba29648851f1f340ac848e38ced96b1cd96d93f8",
+      "extent": 124,
+      "rel32": [76]
+    },
+    "__ZN26IOSkywalkEthernetInterface20copyRegistrationInfoEPKNS_16RegistrationInfoE": {
+      "bytes": "96f13da84157166503ce802a2629b3b3e3a6bf0ebfeb28b9a22824629bd1e0a9",
+      "normalized": "5752df211678061be2eb787d892f8181d5b8bf0a00d12b16b08b0634ba29fa64",
+      "extent": 148,
+      "rel32": [45, 50, 81]
+    },
+    "__ZN26IOSkywalkEthernetInterface20initRegistrationInfoEPNS_16RegistrationInfoEjm": {
+      "bytes": "b3be0eb2e4ad0696998ed9f9f8644a0d5a5f494c7ada46a572b17dda49f3bb36",
+      "normalized": "8b7a81d03912fa0fe57e781e107a6ac68fa59ecafb6e68447757066d21a7d8ef",
+      "extent": 270,
+      "rel32": [66, 93, 199]
+    },
+    "__ZN26IOSkywalkEthernetInterface26initBSDInterfaceParametersEP18ifnet_init_eparamsPP11sockaddr_dl": {
+      "bytes": "d3321b6efc64db42a31011299bc664d0a9b0e689640806fc976e1d54caff2f89",
+      "normalized": "c788d5b5f30a1c1c2cf6e61f9d27010669b71ead1880b05a58db2cd3673f06ae",
+      "extent": 374,
+      "rel32": [104, 200]
+    },
+    "__ZN26IOSkywalkRxCompletionQueue12initWithPoolEP25IOSkywalkPacketBufferPooljjP8OSObjectPFjS3_PS_PP15IOSkywalkPacketjPvES8_j": {
+      "bytes": "7ad1e04e55872ce42ff55ab8ab6e7d5b9529656589d81195a3e9c2b9c68edd67",
+      "normalized": "7ef6c505aa12d8b65e5ba4ddafb2373923e9b0caff8e7f0eb106eaeddd910a0e",
+      "extent": 156,
+      "rel32": [49, 100, 119, 124]
+    },
+    "__ZN26IOSkywalkTxCompletionQueue14enqueuePacketsEP15IOSkywalkPacketjj": {
+      "bytes": "e96363ee49f78464d40f0bec89924f290827a159ece5fa06b1e181ea2d28ac62",
+      "normalized": "84e5b24bc41114418144b554ce6bf3b55092429cd3af29d00f787d090eff4b50",
+      "extent": 402,
+      "rel32": [76, 132, 146, 170, 191, 240, 306, 358]
+    },
+    "__ZN26IOSkywalkTxCompletionQueue14enqueuePacketsEPKP15IOSkywalkPacketjj": {
+      "bytes": "712cd06d2ffed1004b1bd470433a659f0eadf36c8ad6fa1edddfe028926bd5bd",
+      "normalized": "b71881486edd65f38f74131e9af9556c3bdbabd0c8b860e660064b2fe7c405ad",
+      "extent": 184,
+      "rel32": [70, 122, 140, 151]
+    },
+    "__ZN26IOSkywalkTxCompletionQueue15completePacketsEPP15IOSkywalkPacketj": {
+      "bytes": "5108d3abcbdb80611a641a87aaa1dd7a06f5da78ae6fca4e8c56469441420c13",
+      "normalized": "ed8bc9ef38a850ad0adbfd938e2427e12a349d6453b75819064de1e0231521ff",
+      "extent": 274,
+      "rel32": [76, 97, 140, 205]
+    },
+    "__ZN26IOSkywalkTxSubmissionQueue11listDequeueEv": {
+      "bytes": "c1752c663b44c75801ba8c3a1af20abc34e1f5564eec85b0128faaaf6313dadd",
+      "normalized": "35bde3e8fb36dd003a114da16cf76c6f38f11151f2ea696462fe838ebf9b4916",
+      "extent": 246,
+      "rel32": [166]
+    },
+    "__ZN26IOSkywalkTxSubmissionQueue12initWithPoolEP25IOSkywalkPacketBufferPooljjjP8OSObjectPFjS3_PS_PjEPFjS3_S4_PKP15IOSkywalkPacketjPvESC_j": {
+      "bytes": "53df0ead6fb109ba688a09691d591a406d615125c79e8cbc5e8f00d4352972a6",
+      "normalized": "6431fe46789383ae58d41fb2f9a8958af6c7d53af0005165764a1669b099c646",
+      "extent": 290,
+      "rel32": [77, 156, 173, 178, 195, 220, 250, 255]
+    },
+    "__ZN26IOSkywalkTxSubmissionQueue13legacyDequeueEv": {
+      "bytes": "4ce785fb4999426d61d42de6b50cb207afeb7418914bcd9006209734814761cb",
+      "normalized": "0f596aad139b8fe4db7d77ca69cb8dedf34d1067c2a7fb3f61732a748bbbeb1d",
+      "extent": 292,
+      "rel32": [225]
+    },
+    "__ZN26IOSkywalkTxSubmissionQueue14requestDequeueEPvj": {
+      "bytes": "8b98a0e503e608e84f9cb11eefff078abeaa2b18f933ce14a1344a64b8dae306",
+      "normalized": "36df7e49abf67f4d53c9d7cc3e2f639d8798849205af61d43a4098eceaef2bde",
+      "extent": 130,
+      "rel32": [26, 88, 107]
+    },
+    "__ZN26IOSkywalkTxSubmissionQueue16packetCompletionEP15IOSkywalkPacketP20IOSkywalkPacketQueuej": {
+      "bytes": "e7aaba211f9c5cb535a5cc07822be803f034264213a70ac6ab3048cb1510adb0",
+      "normalized": "0c19fa05211a1c50230674e5d34c0417a07564a2363fc3ab5b189fefe1841035",
+      "extent": 106,
+      "rel32": [17, 30, 102]
+    },
+    "__ZN26IOSkywalkTxSubmissionQueue16packetCompletionEjjb": {
+      "bytes": "fca8c37d01ed19a7a547783009319f191fc5c816d28a7b17683d99a320dad9f3",
+      "normalized": "11aa86e4f738b620e72bff9852fb6107f81bb603696e84b49efb97467612f781",
+      "extent": 174,
+      "rel32": [30, 44, 93, 167]
+    },
+    "__ZN26IOSkywalkTxSubmissionQueue16packetSubmissionEPyPjS1_": {
+      "bytes": "cf396fd04b5b4b32bdb9d14d51014599590f3e5d16df73fa297dae21b543f128",
+      "normalized": "cbbc8a4226efb493db7f31413b13d59a7410fa285cbd2457e83a79cbc7568e11",
+      "extent": 574,
+      "rel32": [44, 175, 194, 240, 269, 346, 359, 377, 452, 478, 511, 553]
+    },
+    "__ZN26IOSkywalkTxSubmissionQueue16packetSubmissionEb": {
+      "bytes": "5986c90afa67981aa1a755b6f1fca14b1e1d31a37301773e38fbb93f4cb3f145",
+      "normalized": "7fd51ff3a8541b0a0f8e571e79d0536baa9546c586378066514dc967f5c5fb39",
+      "extent": 518,
+      "rel32": [44, 158, 261, 290, 306, 365, 377, 406, 434, 454, 478]
+    },
+    "__ZN31AppleMultiFunctionManagerLogger26initWithProviderAndOptionsEP9IOServicePFiP8OSObjectPvjEPKc": {
+      "bytes": "e7988a2b39a6f8a42ec10060ada0a8f04fa23741aaf45595631696ca6d4495b6",
+      "normalized": "7c0a678ed4d43d174475fd6bf3b84c459ea5be6821b030847b4c2e14716c7d0c",
+      "extent": 1286,
+      "rel32": [130, 157, 224, 229, 245, 307, 337, 370, 408, 430, 492, 530, 549, 570, 661, 692, 708, 758, 808, 834, 860, 885, 933, 967, 988, 1045, 1083, 1102, 1113, 1124, 1135, 1156, 1178, 1191, 1220, 1245, 1267, 1275]
+    },
+    "__ZN31AppleMultiFunctionManagerLogger4freeEv": {
+      "bytes": "28cbcafabec96d834cfae7f4762c362a6317d94e56a4c31eec571a57c78496ca",
+      "normalized": "7b62302000cc2ee58ecdcc2b86885b0e0c20dc89daf1bf5af0f048b6651b06f9",
+      "extent": 138,
+      "rel32": [72]
+    },
+    "__ZN6CCPipe21withOwnerNameCapacityEP9IOServicePKcS3_PK13CCPipeOptions": {
+      "bytes": "774c2bf13c1a4c520a9e935d168bfffba47c9993c8d5437588fafbbaae0e83db",
+      "normalized": "c5d9c5ea03736c02a1777b53a37fe1c83776b9b71c4ca3fbc96b6ee53f40314d",
+      "extent": 178,
+      "rel32": [40, 55, 86, 105, 131, 142, 162]
+    },
+    "__ZN6CCPipe25initWithOwnerNameCapacityEP9IOServicePKcS3_PK13CCPipeOptions": {
+      "bytes": "f5d5d91fa2e5bcebd57b855750f490cdb8397cd8ab3c63a7162b5c1180e316e1",
+      "normalized": "2ebec7ace56bd2aa552f5cb625d8f4e667855c743f80312f5f84e8bd60e03b8f",
+      "extent": 5258,
+      "rel32": [79, 84, 150, 162, 182, 189, 219, 228, 266, 281, 307, 319, 373, 395, 439, 477, 486, 501, 508, 856, 867, 939, 947, 979, 1010, 1022, 1033, 1074, 1124, 1143, 1254, 1336, 1353, 1397, 1414, 1458, 1475, 1521, 1538, 1589, 1606, 1638, 1655, 1696, 1713, 1751, 1768, 1821, 1839, 1916, 1992, 2065, 2129, 2200, 2271, 2335, 2408, 2482, 2549, 2613, 2676, 2744, 2818, 2891, 2975, 3039, 3084, 3103, 3149, 3168, 3249, 3268, 3310, 3329, 3364, 3386, 3428, 3447, 3489, 3508, 3550, 3569, 3610, 3629, 3668, 3687, 3820, 3839, 3878, 3897, 3977, 3996, 4049, 4068, 4119, 4138, 4191, 4210, 4268, 4287, 4330, 4349, 4406, 4595, 4633, 4706, 4749, 4771, 4797, 4809, 4835, 4847, 4889, 4911, 4948, 4967, 5074, 5101, 5143, 5191, 5200],
+      "relative": [
+        [416, 4, 1],
+        [448, 4, 1],
+        [493, 4, 1]
+      ]
+    },
+    "__ZN6CCPipe8stopPipeEv": {
+      "bytes": "88e6703dfb96b40d350c6308150d36a9a1a4e687730475e163d7a5e76daeaeb7",
+      "normalized": "28380fa6e477922826203f36a53070bd5b13788860188b288d163e83579baa38",
+      "extent": 70,
+      "rel32": [66]
+    },
+    "__ZN6CCPipe9startPipeEv": {
+      "bytes": "10ceed690c8123ee0f46fd5e444244d9567a525b10b2ce4f15993889a985c9aa",
+      "normalized": "99b81ad440514bc835a9002119b5426624a4c623cad01db0ba088f95dbcd5011",
+      "extent": 314,
+      "rel32": [28, 60, 122, 155, 170, 219, 261, 269, 295]
+    },
+    "__ZN7WCLGlue22receiveMessageInternalER17CommonGlueMessage": {
+      "bytes": "d33b158956fe1aa09bbd866384e1ab20512f8e477133078d94389e661f118ec5",
+      "normalized": "258e8c423142792fa084aef6e58a3c68ee9372f86ef3f9b0cd126a53e4f49410",
+      "extent": 224,
+      "rel32": [173, 219]
+    },
+    "__ZN7WCLGlue7initWclER14WCLGlueOptions": {
+      "bytes": "c33367725f26fa10b53546e38f0a3a7877aa82b1e659f80d415aa8390e8a8ada",
+      "normalized": "94199df1305220d7abd65330a8b226c7d2139a1916debc09945a3cd1726396be",
+      "extent": 146,
+      "rel32": [75, 135, 142]
+    },
+    "__ZN8CCStream19initWithPipeAndNameEP6CCPipePKcPK15CCStreamOptions": {
+      "bytes": "e7fad29e4e2d451eeb705fc248327e40068a3840add06f54ebc85bd42420821a",
+      "normalized": "5f3b66549aef6f40c0aaf5a4e9d6a07f7043faa086610aaa690bce213d7d1b91",
+      "extent": 974,
+      "rel32": [55, 60, 88, 101, 187, 251, 357, 378, 393, 419, 431, 453, 478, 497, 540, 573, 592, 611, 636, 655, 738, 790, 811, 832, 854, 902, 931, 943]
+    },
+    "__ZNK13WCLController17getScanCacheStoreEv": {
+      "bytes": "ecbec6296216dd8773bc54b1d9f9ae97f40e2df638791bb7412dbe7f89469ee1",
+      "normalized": "8b6fda2962946780c28462892e89df28a5e42afacbc51c1064a1b3ac55d04c13",
+      "extent": 14
+    },
+    "__ZNK15IOSkywalkPacket21getDataVirtualAddressEv": {
+      "bytes": "5dc8327f87667b7f90f2adc8284f93b37cd2255b74a826dc5518ec4f101e777d",
+      "normalized": "481548ecd790343600d602263fc97b9678398c20abdcc3127279b17dcd403817",
+      "extent": 50,
+      "rel32": [18, 26, 37]
+    },
+    "__ZNK16IO80211BSSBeacon12toScanResultER22apple80211_scan_result": {
+      "bytes": "b28b9fc8bf4e8fa585ae79e4108df553980ca4a9d67bc3f93fc2748b9be52407",
+      "normalized": "fbd863a01f9ffc0982876513dec60c208b11d2efaf81ea98bf0f9aa69b02d044",
+      "extent": 626,
+      "rel32": [22, 51, 496, 537, 606]
+    }
+  },
+  "vtables": {
+    "IOSkywalkInterface": "1d45ffe45cc4dd0cbea7112c014e6306bf4a449d5a41bad2f844a085aabc6fb3",
+    "IOSkywalkNetworkInterface": "d83d582af0013964897d601c4eac2a4ce80c9018415218b860d03302131bfb8f",
+    "IOSkywalkEthernetInterface": "a7768b0cb37f6bafc6e1980b31aed64a90c773c8e38aa4a9dee47a2a89158005",
+    "IO80211SkywalkInterface": "162f8aed546c19e423f7ec5fa8db5fdd22805ceab1e348b7ac4b8f179c26b289",
+    "IO80211InfraInterface": "197e6afc555b4dfc5305f5218eb2b456fde0e97f1471b6ccef168a8b2599f62f",
+    "IO80211InfraProtocol": "991fa3d0635e072b98aafb1bec8cb8680022ca99657a0a0f0c2c9d165b9e3500",
+    "AppleBCMWLANInfraProtocol": "cd6d9bb802cbd07c1bdbd3d5614ef89e557794f275fa5ad923dfb44da5a9dfa2",
+    "AppleBCMWLANSkywalkInterface": "9dd5fc5c1e01396dd32b706846bd4faf40c1a5b4232707cefec8275c46691fd5"
+  }
+}

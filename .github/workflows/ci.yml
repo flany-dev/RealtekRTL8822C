@@ -15,10 +15,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - name: Fetch pinned MacKernelSDK
-        run: |
-          git clone https://github.com/acidanthera/MacKernelSDK.git ../MacKernelSDK
-          git -C ../MacKernelSDK checkout 05094e5e88cec7caedbfb35e8449ed0db94bf95b
+        with:
+          submodules: true
       - name: Fetch pinned Linux rtw88 reference
         run: |
           git clone https://github.com/lwfinger/rtw88.git ../rtw88

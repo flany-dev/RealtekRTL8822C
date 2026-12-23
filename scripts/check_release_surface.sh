@@ -29,7 +29,7 @@ fi
 
 list_file="$(mktemp -t rtl8822c-release.XXXXXX)"
 trap 'rm -f "$list_file"' EXIT HUP INT TERM
-find . \( -path './.git' -o -path './build' \) -prune -o \
+find . \( -path './.git' -o -path './build' -o -path './skywalk/build' -o -path './MacKernelSDK' \) -prune -o \
     -path './scripts/check_release_surface.sh' -prune -o \
     -type f -print0 > "$list_file"
 

@@ -28,17 +28,11 @@ def add_file(archive: zipfile.ZipFile, path: pathlib.Path, name: str) -> None:
     archive.writestr(info, path.read_bytes(), compresslevel=9)
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("source", type=pathlib.Path)
-    parser.add_argument("output", type=pathlib.Path)
-    args = parser.parse_args()
-    source = args.source.resolve()
-    if not source.is_dir():
-        parser.error(f"source directory does not exist: {source}")
-    args.output.parent.mkdir(parents=True, exist_ok=True)
+def create_archive(source: pathlib.Path, output: pathlib.Path) -> None:
+    source = source.resolve()
+    output.parent.mkdir(parents=True, exist_ok=True)
     root = source.name
-    with zipfile.ZipFile(args.output, "w") as archive:
+    with zipfile.ZipFile(output, "w") as archive:
         add_directory(archive, root)
         for path in sorted(source.rglob("*"), key=lambda item: item.as_posix()):
             relative = pathlib.PurePosixPath(root, *path.relative_to(source).parts)
@@ -48,6 +42,16 @@ def main() -> int:
                 add_file(archive, path, relative.as_posix())
             else:
                 raise ValueError(f"unsupported release entry: {path}")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("source", type=pathlib.Path)
+    parser.add_argument("output", type=pathlib.Path)
+    args = parser.parse_args()
+    if not args.source.is_dir():
+        parser.error(f"source directory does not exist: {args.source}")
+    create_archive(args.source, args.output)
     return 0
 
 

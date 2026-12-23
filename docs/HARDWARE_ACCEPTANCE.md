@@ -1,18 +1,11 @@
-# v0.0.6 Hardware Acceptance
+# Ethernet hardware acceptance
 
-The v0.0.6 gate covers the refactored scan controller, firmware scan
-notifications, MGMTQ serialization, coexistence baseline, regulatory-policy
-handoff, and mixed WPA/WPA2 capability handling across 2.4 GHz HT20 and 5 GHz
-VHT80 operation.
+This procedure covers scan and association, queue and DMA progress, and
+lifecycle behavior across 2.4 GHz HT20 and 5 GHz VHT80. For native Wi-Fi,
+use the [Skywalk qualification scope](../SKYWALK.md#tested-hardware-and-capabilities).
 
 See [BLUETOOTH_COEXISTENCE_AUDIT.md](BLUETOOTH_COEXISTENCE_AUDIT.md) for the
 static scope and limitations of the Bluetooth coexistence review.
-
-The reference RTL8822CE cut D system completed the v0.0.5 functional run under
-macOS 14 Sonoma and macOS 15 with both Debug and Release profiles. Validation
-includes the menu application, non-root controls, traffic, structured scanning,
-hidden-network discovery, reconnect, interface lifecycle, and sleep/wake. This
-document extends that qualification procedure for v0.0.6.
 
 Run this procedure on the exact Debug and Release artifacts intended for the
 release. Record artifact hashes, macOS version, OpenCore version, PCI ID, chip

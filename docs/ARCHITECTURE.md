@@ -2,16 +2,13 @@
 
 ## Scope
 
-The current driver is a macOS PCI implementation built around
-`IOEthernetController`. Its Ethernet frontend remains the supported runtime
-boundary for v0.0.6. The code is being separated so common protocol and queue
-logic can be reused by another frontend in a future build. No alternate
-frontend is present in this repository yet.
+The repository contains two macOS PCI drivers for the RTL8822CE
+(`10ec:c822`). Each kext has its own bundle and claims the same PCI identity,
+so a boot configuration selects one. The root source tree builds the
+`IOEthernetController` driver. The `skywalk/` subtree builds the native
+Wi-Fi driver for a verified macOS 15 target collection.
 
-The desktop `LabRTLSkywalk` checkout is research material only; it is not a
-source dependency and is not part of this architecture.
-
-## Layers
+## Ethernet layers
 
 ### Transport-neutral core
 
@@ -78,7 +75,7 @@ The kext stores the supplied code and its bounded policy lookup result;
 unsupported codes remain visible and do not fall back to another country. The
 current TX implementation does not consume this handoff.
 
-## Synchronization and lifetime rules
+## Ethernet synchronization and lifetime rules
 
 - IOKit callbacks execute on the controller work loop unless explicitly
   delegated to the output queue or packet-pool work loop. Core callbacks are
@@ -96,19 +93,23 @@ current TX implementation does not consume this handoff.
 - `Release` excludes `IOLog`, `Debug_*` properties, and packet-path diagnostic
   report requests through the existing profile checks.
 
-## Build boundary
+## Skywalk layers and build boundary
 
-`Makefile` places `RTL8822CScanController.o`, `RTL8822CMgmtQueue.o`,
-`RtwWpaCrypto.o`, and `RtwRegulatoryPolicy.o` in `CORE_OBJECTS`.
-`RealtekRTL8822C.o` is the current macOS
-adapter and links those objects into the Ethernet kext. Keeping this boundary
-explicit allows a future build to select a different frontend while preserving
-the tested Ethernet implementation.
+`RTL8822CSkywalk` owns PCI, DMA rings, firmware, PHY, scanning, and station
+lifecycle. `RTL8822CSkywalkInterface` connects those operations to the
+native `IO80211InfraProtocol` and Skywalk packet queues. The native WLAN
+work queue owns scan and join transitions. The Skywalk work loop services
+packet queues and schedules receive work. Retain their ordering and the
+native scan completion contract when changing either layer.
 
-A complete common hardware core has not been extracted. Register programming,
-firmware commands, DMA mapping, and lifecycle policy still belong to the macOS
-adapter. That limitation is intentional for this incremental preparation and
-means this document does not claim Skywalk support or runtime compatibility.
+The root Makefile links the transport-neutral modules into the Ethernet
+kext and delegates the native build to `skywalk/` with the same pinned
+firmware input. The native builder derives ABI declarations from the selected
+Boot Kernel Collection, verifies the linked bundle and writes a target
+manifest. It publishes host bundles beside Ethernet in `build/Debug` and
+`build/Release`. Offline bundles stay under `build/targets/`.
+PCI mapping, ring ownership and lifecycle are implemented within each driver.
+See the [Skywalk build guide](../skywalk/docs/BUILD.md) for target selection.
 
 ## Current validation boundary
 
@@ -117,4 +118,6 @@ contracts alongside the hardware acceptance procedure in
 `docs/HARDWARE_ACCEPTANCE.md`. The driver configures Linux-aligned static HW
 PTA and band-aware BT coexistence from EFUSE while releasing control when Wi-Fi
 is disabled or suspended; dynamic TDMA and Bluetooth profile tracking remain
-unimplemented.
+unimplemented. The
+[Skywalk guide](../SKYWALK.md) records hardware qualification for the native
+kext and the limits of the tested configuration.

@@ -93,8 +93,8 @@ diagnostic overhead:
 ## v0.0.6 - released
 
 Version 0.0.6 corrects scan, connection, and protocol behavior while creating
-modular boundaries for later driver development. Releases through v0.0.9 keep
-the `IOEthernetController` frontend; Skywalk is a separate future build variant.
+modular boundaries for later driver development. It uses the
+`IOEthernetController` frontend.
 
 - extract the asynchronous scan state machine from the monolithic controller;
 - align scan transitions with Linux for firmware notification, DIG, channel,
@@ -126,11 +126,20 @@ group ciphers. WPA1/TKIP, WPA2-Enterprise, and WPA3 remain unsupported. The
 system region is a user-selected policy input and does not verify the computer's
 physical jurisdiction.
 
-## v0.0.7 - DFS support for station mode
+## v0.1.0 - released
 
-Version 0.0.7 adds complete DFS operation for the driver's STA/client role.
-It remains an `IOEthernetController` build and uses the region selected in macOS
-Language & Region as its regulatory-policy input.
+Version 0.1.0 adds `RTL8822CSkywalk.kext` alongside the existing
+`IOEthernetController` driver. Skywalk supports native Wi-Fi, passive
+discovery, and Open 2.4 GHz HT20 station operation. Its Debug and Release
+binaries are qualified on macOS 15.8.5 (`24H350`). Build tooling selects
+and validates the destination ABI. See the [Skywalk guide](SKYWALK.md).
+
+## Later work
+
+### DFS support for station mode
+
+Planned DFS support covers the driver's STA/client role and uses the region
+selected in macOS Language & Region as its regulatory-policy input.
 
 - implement country-specific channel, transmit, and power-limit policy with
   fail-closed behavior for an unavailable or unsupported region;
@@ -151,9 +160,7 @@ macOS region is a user-selected policy input, not a radio-verified location.
 The README must state that users are responsible for selecting a region that
 matches their actual location. AP-mode DFS is not included.
 
-## v0.0.8 - expanded Wi-Fi security
-
-Version 0.0.8 extends authentication beyond WPA2-Personal/CCMP:
+### Expanded Wi-Fi security
 
 - implement WPA1-Personal with only cipher suites that pass hardware and
   security validation; include TKIP only if the RTL8822C path supports it safely;
@@ -166,33 +173,12 @@ Version 0.0.8 extends authentication beyond WPA2-Personal/CCMP:
 Unsupported or unvalidated cipher suites remain explicitly unavailable; WEP and
 security downgrade behavior are not part of this milestone.
 
-## v0.0.9 - maintenance and driver-specific improvements
+### Maintenance and hardware coverage
 
-Version 0.0.9 is reserved for:
-
-- fixing defects found in v0.0.6-v0.0.8 and closing resulting compatibility or
-  stability gaps;
-- adding focused, evidence-driven functionality specific to this driver and
-  supported RTL8822C hardware;
-- regression validation of the `IOEthernetController` build before the
-  Skywalk milestone.
-
-The exact additions are selected from verified issues and hardware needs as the
-preceding milestones are exercised. This release does not replace or retire the
-`IOEthernetController` frontend.
-
-## v0.1.0 - first Skywalk build for macOS 15
-
-Version 0.1.0 is the first version with a Skywalk frontend, specifically for
-macOS 15. It adds Skywalk as a separate build/runtime path using the reusable
-protocol and hardware boundaries established in earlier work, while retaining
-the `IOEthernetController` build. Skywalk support for macOS versions earlier
-than 15 is outside this milestone. Both frontends require their own build and
-hardware acceptance; no code is copied from the desktop `LabRTLSkywalk` project
-without review and deliberate integration.
-
-## Later work
-
+- Share identical radio inputs and independently testable descriptor encoding
+  where both drivers have equivalent contracts.
+- Fix reproduced compatibility and stability problems and retain regression
+  coverage for the Ethernet driver.
 - Continue replacing register literals with named definitions tied to the
   pinned Linux rtw88 reference.
 - Expand supported macOS, board, bandwidth, interrupt, and lifecycle coverage

@@ -36,7 +36,8 @@ recovery under load and system sleep/wake remain unverified.
 - Supports Open and WPA2-Personal/CCMP across 2.4 GHz and the guarded
   non-DFS 5 GHz channels. DFS channels remain receive-only.
 
-Both v0.1.0 Ethernet profiles were tested on macOS 15.8.5 (`24H350`).
+The maintainer tested both v0.1.0 Ethernet profiles on macOS 15.8.5
+(`24H350`) and macOS 26.7.4 Tahoe (`25G429`).
 The [README](README.md) lists channel and compatibility limits.
 
 ## Build and installation

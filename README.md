@@ -11,13 +11,17 @@ RealtekRTL8822C is an x86_64 macOS PCIe driver for the Realtek RTL8822CE
   been tested on an RTL8822CE cut D system with **macOS 15.8.5
   Sequoia, build `24H350`**, the only macOS build qualified for these
   binaries. The current scope is passive scanning and Open networks on
-  2.4 GHz channels 1–11 at HT20. [Skywalk guide](SKYWALK.md)
+  2.4 GHz channels 1–11 at HT20. The macOS 15 Skywalk kext requires no
+  system root patches or OpenCore Legacy Patcher (OCLP). It runs with
+  System Integrity Protection (SIP) enabled on the reference system.
+  [Skywalk guide](SKYWALK.md)
 
 Enable only one of these kexts in a boot configuration for this device.
 
 ## Ethernet support
 
-Both v0.1.0 Ethernet profiles were tested on macOS 15.8.5 (`24H350`).
+The maintainer tested both v0.1.0 Ethernet profiles on macOS 15.8.5 Sequoia
+(`24H350`) and macOS 26.7.4 Tahoe (`25G429`).
 Previous Ethernet releases were also validated on macOS 14 Sonoma.
 AppleVTD/IOMMU is optional. The Ethernet path has been validated with DMA
 protection enabled and no IOMMU.
@@ -110,6 +114,10 @@ and utility manually to the locations used by your boot configuration. Keep a
 known-bootable EFI backup before replacing a kernel extension.
 
 ## Skywalk on a different macOS build
+
+This Skywalk release was developed exclusively for macOS 15. A macOS 26
+port is planned if it can run without OCLP. That feasibility is still
+unverified.
 
 Rebuild Skywalk for the destination after every macOS update. On the
 destination system, use `make skywalk`. To build for a mounted installation,

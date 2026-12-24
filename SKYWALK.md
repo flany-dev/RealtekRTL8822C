@@ -14,6 +14,10 @@ kext.
 `24H350`**, with an RTL8822CE cut D. This is the only hardware-qualified
 macOS build for the release binaries.
 
+The reference system runs Skywalk with System Integrity Protection (SIP)
+enabled and requires no system root patches or OpenCore Legacy Patcher
+(OCLP).
+
 - Passive network discovery and stable station operation on **Open
   infrastructure networks at 2.4 GHz**, channels 1–11 at 20 MHz (HT20).
 - DHCP and bidirectional IP traffic with WMM and TID 0 Block Ack. Driver
@@ -29,6 +33,9 @@ reviewed ABI profile for that build. Hardware qualification of the current
 kext applies to `24H350`. See the [Skywalk release notes](skywalk/RELEASE_NOTES.md).
 
 ## Why Skywalk is built for a specific macOS target
+
+This release was developed exclusively for macOS 15. A macOS 26 port is
+planned if it can run without OCLP. That feasibility is still unverified.
 
 The native integration and its build tooling grew out of reverse engineering
 the macOS kernel and the private WLAN and Skywalk interfaces. The project

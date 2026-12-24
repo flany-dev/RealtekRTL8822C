@@ -81,10 +81,10 @@ machine-readable connection-attempt ID, phase, result, and failure reason.
 silicon cut, RF-path count, RFE option, and failure reason. Debug additionally
 includes a stage trace and selected PCI, chip, EFUSE, and RFE evidence. The
 Debug kext reports the experimental macOS 12 target used for compatibility
-testing and links the pinned MacKernelSDK startup objects. Debug and Release
-are runtime-confirmed on the reference hardware under macOS 14 and macOS 15.
-macOS 12 and macOS 13 remain experimental. Release retains its macOS 15.5
-build target.
+testing and links the pinned MacKernelSDK startup objects. Release retains
+its macOS 15.5 build target. See the
+[Ethernet support matrix](../README.md#ethernet-support) for tested macOS
+versions.
 
 Before sharing `rtl8822cctl report`, redact SSIDs, BSSIDs, local IP addresses, and
 other device identifiers. The report must never expose raw PMK/PTK/GTK bytes;

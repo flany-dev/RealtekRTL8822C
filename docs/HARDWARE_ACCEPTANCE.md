@@ -70,9 +70,9 @@ stable failure stage.
 
 The Debug macOS 12 deployment target is an experimental compatibility-testing
 option. It links the pinned backward-compatible MacKernelSDK kmod startup
-objects. Both Debug and Release are runtime-confirmed on the reference hardware
-under macOS 14 and macOS 15. macOS 12 and macOS 13 remain experimental until
-the complete procedure is confirmed there.
+objects. The maintainer tested v0.1.0 Debug and Release on macOS 15.8.5
+(`24H350`) and macOS 26.7.4 Tahoe (`25G429`). Earlier Ethernet releases
+were validated on macOS 14. macOS 12 and macOS 13 remain experimental.
 
 ## 2. Scan and channel coverage
 

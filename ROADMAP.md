@@ -3,6 +3,8 @@
 This roadmap describes public release scope. Detailed development history and
 machine-specific diagnostic evidence are intentionally excluded.
 
+Last updated 2026-12-24.
+
 ## v0.0.1 - complete
 
 - RTL8822CE `10ec:c822` firmware, EFUSE, calibration, PCI/DMA, interrupt, and
@@ -134,7 +136,19 @@ discovery, and Open 2.4 GHz HT20 station operation. Its Debug and Release
 binaries are qualified on macOS 15.8.5 (`24H350`). Build tooling selects
 and validates the destination ABI. See the [Skywalk guide](SKYWALK.md).
 
+## v0.1.1 - in preparation
+
+The next release plans to expand Skywalk on macOS 15 with WPA2-Personal
+association using CCMP and support for 5 GHz networks. Hardware validation
+will cover connection and bidirectional traffic, plus regression testing
+on Open 2.4 GHz networks.
+
 ## Later work
+
+### Skywalk on macOS 26
+
+Port Skywalk to macOS 26 if native Wi-Fi can work without OCLP. Feasibility
+of that configuration remains unverified.
 
 ### DFS support for station mode
 

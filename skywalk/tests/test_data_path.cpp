@@ -94,6 +94,56 @@ static void testEncapsulation() {
     assert(wifi[26] == 0xAA && wifi[32] == 0x86 && wifi[33] == 0xDD);
 }
 
+static void testCcmpData() {
+    using F = RtwDataFrame;
+    using Ring = RtwDataTxRing;
+    const uint8_t ap[6] = {2,1,2,3,4,5}, sta[6] = {2,6,7,8,9,10}, peer[6] = {2,11,12,13,14,15};
+    uint8_t eth[F::MaxEthernetBytes] = {}, out[sizeof(eth)] = {}, wifi[F::MaxWifiBytes + 8] = {};
+    memcpy(eth,sta,6); memcpy(eth+6,peer,6);
+    eth[12]=8;
+    for (size_t i = 14; i < sizeof(eth); ++i) eth[i] = uint8_t(i);
+    std::vector<uint8_t> desc(Ring::Count * Ring::DescriptorBytes), payload(Ring::Count * Ring::SlotBytes);
+    const Ring::Buffers bufs{desc.data(),desc.size(),payload.data(),payload.size(),0x21000000};
+    for (bool qos : {false,true}) {
+        const size_t hdr = qos ? 26 : 24;
+        size_t n = 0, bytes = 0;
+        uint64_t pn = 0xffffffffffffULL;
+        assert(F::encapsulate8023ToOpen80211(eth,sizeof(eth),ap,peer,7,wifi,F::MaxWifiBytes,n,qos));
+        assert(!F::protect(wifi,n,F::MaxWifiBytes,pn));
+        pn = 0x01020304ffffULL;
+        assert(!F::protect(wifi,n,n+7,pn));
+        assert(F::protect(wifi,n,F::MaxWifiBytes,pn));
+        const uint8_t expected[8] = {0,0,0,0x20,5,3,2,1};
+        assert(wifi[1] == 0x41 && !memcmp(wifi+hdr,expected,8));
+        Ring tx; MockBeqIO io;
+        assert(tx.submit(bufs,wifi,n,true,7,io) == Ring::Result::Submitted);
+        assert(get32(payload.data()+4) == ((7U<<16) | (3U<<22)));
+        uint16_t checksum = 0;
+        for (size_t i = 0; i < Ring::TxBytes; i += 2) checksum ^= get16(payload.data()+i);
+        assert(!checksum && !memcmp(payload.data()+Ring::TxBytes,wifi,n));
+        // Simulate hardware-decrypted FromDS, complete with trailing MIC.
+        wifi[1] = 0x42; memcpy(wifi+4,sta,6); memcpy(wifi+10,ap,6); memcpy(wifi+16,peer,6);
+        if (qos) wifi[24] = 5;
+        memset(wifi+n,0x55,8); n += 8;
+        F::PacketNumber info;
+        auto decode = [&](size_t length, uint32_t status) {
+            return F::decapsulate80211To8023(wifi,length,ap,sta,out,sizeof(out),bytes,&info,status);
+        };
+        const uint32_t aes = 4U << 20;
+        for (auto invalid : {0U, 3U<<20, aes|0x4000U, aes|0x8000U, aes|(1U<<27)})
+            assert(decode(n,invalid) == F::RxReject::Protected);
+        assert(decode(hdr+23,aes) == F::RxReject::Protected);
+        assert(decode(n,aes) == F::RxReject::Accepted && bytes == sizeof(eth));
+        assert(!memcmp(eth,out,bytes) && info.pn == pn && info.tid == (qos ? 5 : 0));
+        wifi[hdr+3] |= 0x40;
+        assert(decode(n,aes) == F::RxReject::Protected);
+        wifi[4] = 1;
+        assert(decode(n,aes) == F::RxReject::Accepted && info.group && info.key == 1);
+        wifi[hdr+3] = 0;
+        assert(decode(n,aes) == F::RxReject::Protected);
+    }
+}
+
 static void testDecapsulationAndRoundTrip() {
     const uint8_t bssid[6] = {0x96, 0xBF, 0x90, 0x44, 0x31, 0x8A};
     const uint8_t sta[6] = {0x46, 0xA0, 0xA5, 0x50, 0x04, 0x2F};
@@ -130,7 +180,7 @@ static void testDecapsulationAndRoundTrip() {
         const bool f8 = (mode == 3);
         const uint8_t *da = (mode == 1) ? bcast : sta;
         auto f = makeFromDs(qos, htc, f8, da, router);
-        assert(RtwDataFrame::decapsulateOpen80211To8023(
+        assert(RtwDataFrame::decapsulate80211To8023(
             f.data(), f.size(), bssid, sta, eth, sizeof(eth), ethLen) == RtwDataFrame::RxReject::Accepted);
         assert(ethLen == 14 + 46);
         assert(memcmp(eth, da, 6) == 0);
@@ -152,44 +202,44 @@ static void testDecapsulationAndRoundTrip() {
     memcpy(wifi + 4, sta, 6);
     memcpy(wifi + 10, bssid, 6);
     memcpy(wifi + 16, router, 6);
-    assert(RtwDataFrame::decapsulateOpen80211To8023(wifi, wifiLen, bssid, sta, eth, sizeof(eth), ethLen) ==
+    assert(RtwDataFrame::decapsulate80211To8023(wifi, wifiLen, bssid, sta, eth, sizeof(eth), ethLen) ==
            RtwDataFrame::RxReject::Accepted);
     assert(ethLen == sizeof(orig));
     assert(memcmp(eth, orig, sizeof(orig)) == 0);
 
     // 3. All negative RxReject cases.
     auto good = makeFromDs(false, false, false, sta, router);
-    assert(RtwDataFrame::decapsulateOpen80211To8023(good.data(), 31, bssid, sta, eth, sizeof(eth), ethLen) ==
+    assert(RtwDataFrame::decapsulate80211To8023(good.data(), 31, bssid, sta, eth, sizeof(eth), ethLen) ==
            RtwDataFrame::RxReject::TooShort);
 
     { auto bad = good; bad[0] = 0x80; // Management Beacon
-      assert(RtwDataFrame::decapsulateOpen80211To8023(bad.data(), bad.size(), bssid, sta, eth, sizeof(eth), ethLen) ==
+      assert(RtwDataFrame::decapsulate80211To8023(bad.data(), bad.size(), bssid, sta, eth, sizeof(eth), ethLen) ==
              RtwDataFrame::RxReject::NotData); }
     { auto bad = good; bad[0] = 0x48; // Null Data
-      assert(RtwDataFrame::decapsulateOpen80211To8023(bad.data(), bad.size(), bssid, sta, eth, sizeof(eth), ethLen) ==
+      assert(RtwDataFrame::decapsulate80211To8023(bad.data(), bad.size(), bssid, sta, eth, sizeof(eth), ethLen) ==
              RtwDataFrame::RxReject::NullData); }
     { auto bad = good; bad[1] = 0x01; // ToDS=1 instead of FromDS=1
-      assert(RtwDataFrame::decapsulateOpen80211To8023(bad.data(), bad.size(), bssid, sta, eth, sizeof(eth), ethLen) ==
+      assert(RtwDataFrame::decapsulate80211To8023(bad.data(), bad.size(), bssid, sta, eth, sizeof(eth), ethLen) ==
              RtwDataFrame::RxReject::WrongDs); }
     { auto bad = good; bad[1] = 0x42; // Protected=1
-      assert(RtwDataFrame::decapsulateOpen80211To8023(bad.data(), bad.size(), bssid, sta, eth, sizeof(eth), ethLen) ==
+      assert(RtwDataFrame::decapsulate80211To8023(bad.data(), bad.size(), bssid, sta, eth, sizeof(eth), ethLen) ==
              RtwDataFrame::RxReject::Protected); }
     { auto bad = good; bad[10] ^= 0xFF; // Wrong BSSID
-      assert(RtwDataFrame::decapsulateOpen80211To8023(bad.data(), bad.size(), bssid, sta, eth, sizeof(eth), ethLen) ==
+      assert(RtwDataFrame::decapsulate80211To8023(bad.data(), bad.size(), bssid, sta, eth, sizeof(eth), ethLen) ==
              RtwDataFrame::RxReject::WrongBssid); }
     { auto bad = good; memcpy(bad.data() + 4, otherSta, 6); // Another station's unicast
-      assert(RtwDataFrame::decapsulateOpen80211To8023(bad.data(), bad.size(), bssid, sta, eth, sizeof(eth), ethLen) ==
+      assert(RtwDataFrame::decapsulate80211To8023(bad.data(), bad.size(), bssid, sta, eth, sizeof(eth), ethLen) ==
              RtwDataFrame::RxReject::WrongDest); }
     { auto bad = makeFromDs(false, false, false, bcast, sta); // Own echoed broadcast
-      assert(RtwDataFrame::decapsulateOpen80211To8023(bad.data(), bad.size(), bssid, sta, eth, sizeof(eth), ethLen) ==
+      assert(RtwDataFrame::decapsulate80211To8023(bad.data(), bad.size(), bssid, sta, eth, sizeof(eth), ethLen) ==
              RtwDataFrame::RxReject::OwnEcho); }
     { auto bad = good; bad[0] = 0x88; // QoS header claims 26B+8B, only pass 33B
-      assert(RtwDataFrame::decapsulateOpen80211To8023(bad.data(), 33, bssid, sta, eth, sizeof(eth), ethLen) ==
+      assert(RtwDataFrame::decapsulate80211To8023(bad.data(), 33, bssid, sta, eth, sizeof(eth), ethLen) ==
              RtwDataFrame::RxReject::BadHeaderLen); }
     { auto bad = good; bad[24] = 0x00; // Non-SNAP LLC
-      assert(RtwDataFrame::decapsulateOpen80211To8023(bad.data(), bad.size(), bssid, sta, eth, sizeof(eth), ethLen) ==
+      assert(RtwDataFrame::decapsulate80211To8023(bad.data(), bad.size(), bssid, sta, eth, sizeof(eth), ethLen) ==
              RtwDataFrame::RxReject::NotSnap); }
-    assert(RtwDataFrame::decapsulateOpen80211To8023(good.data(), good.size(), bssid, sta, eth, 14 + 45, ethLen) ==
+    assert(RtwDataFrame::decapsulate80211To8023(good.data(), good.size(), bssid, sta, eth, 14 + 45, ethLen) ==
            RtwDataFrame::RxReject::OutputTooSmall);
 }
 
@@ -287,6 +337,25 @@ static void testDataTxRingAndH2C() {
     RtwH2CMailboxPayloads::buildRaInfo(0, true, true, 0xff, 0x00, false, w0, w1, rateId);
     assert(rateId == 5 && w0 == 0x40250040U && w1 == 0x000FF030U);
 
+    RtwDataTxRing wide;
+    auto seed = RtwH2CMailboxPayloads::operationalRate(true,true,255,255,true,0x003ff000,2,w0,w1,rateId);
+    assert(seed == 0x35 && rateId == 10 && w1 == 0x003ff010 && w0 == 0x52aa0040);
+    seed = RtwH2CMailboxPayloads::operationalRate(true,true,255,255,true,0xfffff000,2,w0,w1,rateId);
+    assert(seed == 0x3f && rateId == 9 && w1 == 0xfffff010 && w0 == 0x52a90040);
+    assert(wide.stage(bufs,wifi,sizeof(wifi),true,0,rateId,seed,0,0,0,2)==RtwDataTxRing::Result::Submitted);
+    assert(get32(payload.data()+20) == 0x40 && get32(payload.data()+16) == 0x3f);
+    assert(wide.stage(bufs,wifi,sizeof(wifi),false,1,rateId,seed,0,0,0,2)==RtwDataTxRing::Result::InvalidBuffer);
+    uint8_t rpt[] = {12,0,0xbf,0,0,0,0,0,2};
+    RtwTxRate result;
+    assert(result.decode(RtwTxRate::report(rpt,9,2)) && result.mbps == 866 && result.gi == 400 &&
+           result.streams == 2 && result.vht && result.mcs == 9 && result.mhz == 80);
+    assert(!result.decode(RtwTxRate::report(rpt,9,1)) && !RtwTxRate::report(rpt,8,2));
+    rpt[8] = 0;
+    assert(!RtwTxRate::report(rpt,9,2));
+    rpt[2] = 0x9b; rpt[8] = 1;
+    assert(result.decode(RtwTxRate::report(rpt,9,2)) && result.mbps == 300 && !result.vht);
+    rpt[3] = 1;
+    assert(!RtwTxRate::report(rpt,9,2));
     RtwDataTxRing txHt;
     io = {};
     assert(RtwH2CMailboxPayloads::initialDataRate(true, 0xff, 0x0f) == 0x17); // MCS11
@@ -395,11 +464,13 @@ static void testBlockAckRxOrdering() {
     std::vector<uint8_t> released;
     auto deliver = [&](const RtwRxBlockAck::Frame &frame) {
         assert(frame.length == 1);
+        assert(frame.security.pn == frame.bytes[0]);
         released.push_back(frame.bytes[0]);
     };
     auto receive = [&](uint16_t sequence, uint8_t byte, uint64_t now) {
         RtwRxBlockAck::Frame frame;
         frame.length = 1;
+        frame.security.pn = byte;
         frame.bytes[0] = byte;
         rx.receive(sequence, frame, now, deliver);
     };
@@ -520,8 +591,17 @@ static void testBatchedOwnership() {
 }
 
 int main() {
+    RtwDataSequence seq;
+    seq.commit(false,2); // M2 and M4
+    assert(seq.next(false)==2 && seq.next(true)==0);
+    seq.commit(true,4095);
+    seq.commit(false,1); // GTK acknowledgement while TID 0 has active BA
+    assert(seq.next(false)==3 && seq.next(true)==4095 && seq.next(true,1)==0);
+    seq.commit(true,2);
+    assert(seq.next(true)==1 && seq.next(false)==3);
     testBatchedOwnership();
     testEncapsulation();
+    testCcmpData();
     testDecapsulationAndRoundTrip();
     testDataTxRingAndH2C();
     testHtAggregationDescriptor();

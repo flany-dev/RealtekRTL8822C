@@ -246,7 +246,26 @@ static void acceptedRequestTimerFailureCompletesWithError() {
     assert(completion.schedule(300, 0, false));
 }
 
+static void splitConnectedRequests() {
+    RtwPassiveScan::Visits visits;
+    auto plan = twoChannelPlan();
+    visits.record(36,100);
+    assert(visits.schedule(plan,101)==74 && plan.count==1 && plan.channels[0]==2);
+    visits.record(2,200);
+    plan = twoChannelPlan();
+    assert(visits.schedule(plan,201)==25 && !plan.count);
+    plan = twoChannelPlan();
+    assert(visits.schedule(plan,4100)==1 && plan.count==1 && plan.channels[0]==36);
+    plan = twoChannelPlan();
+    plan.connectedVisits(36,15);
+    assert(visits.schedule(plan,4200)==1 && plan.count==1 && plan.dwellMS==15);
+    plan = twoChannelPlan();
+    visits = {};
+    assert(visits.schedule(plan,210)==1 && plan.count==2);
+}
+
 int main() {
+    splitConnectedRequests();
     deadlineAndOneShot();
     abortSupersedesSuccess();
     staleCallbackCannotFinishNewRequestEarly();
@@ -260,5 +279,5 @@ int main() {
     dwellsKeepOneCompletionGeneration();
     abortAndStopEndChannelVisits();
     acceptedRequestTimerFailureCompletesWithError();
-    puts("Scan completion/request plan: 13 tests passed (local state only).");
+    puts("Scan completion/request plan: 14 tests passed (local state only).");
 }

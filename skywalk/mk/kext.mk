@@ -11,8 +11,8 @@ GENERATED := $(WORK)/generated
 COMMON_DEFINES := -DKERNEL -DKERNEL_PRIVATE -D__KERNEL__ -DAPPLE -DNeXT -DXNU_KERNEL_PRIVATE -D__IO80211_TARGET=150000 -D__PRIVATE_SPI__=1
 COMMON_INCLUDES := -I"$(GENERATED)" -Iinclude \
 	-I"$(MAC_KERNEL_SDK)" \
-	-I"$(MAC_KERNEL_SDK)/Headers" \
-	-I"$(MAC_KERNEL_SDK)/Headers/IOKit" \
+	-isystem "$(MAC_KERNEL_SDK)/Headers" \
+	-isystem "$(MAC_KERNEL_SDK)/Headers/IOKit" \
 	-isysroot "$(SDK_PATH)"
 COMMON_CXXFLAGS := \
 	-target $(ARCH)-apple-macos$(MACOS_TARGET) \
@@ -57,6 +57,10 @@ Release: $(WORK)/Release/$(PROJECT)
 # Each invocation includes the same generated declarations in both configurations.
 define profile
 OBJECTS_$(1) := $$(patsubst src/%.cpp,$$(WORK)/$(1)/obj/%.o,$$(SOURCES_CPP)) $$(patsubst src/%.c,$$(WORK)/$(1)/obj/%.o,$$(SOURCES_C))
+OBJECTS_$(1) += $$(WORK)/$(1)/obj/RtwWpaCrypto.o
+$$(WORK)/$(1)/obj/RtwWpaCrypto.o: $$(GENERATED)/RtwWpaCrypto.cpp mk/kext.mk
+	@mkdir -p "$$(@D)"
+	$$(CXX) $$(COMMON_CXXFLAGS) $(2) -MD -MP -c "$$<" -o "$$@"
 $$(WORK)/$(1)/obj/%.o: src/%.cpp mk/kext.mk
 	@mkdir -p "$$(@D)"
 	$$(CXX) $$(COMMON_CXXFLAGS) $(2) -MD -MP -c "$$<" -o "$$@"
@@ -105,4 +109,6 @@ host-tests:
 	@./$(WORK)/checks/test_open_join
 	@$(CXX) -std=c++17 -Wall -Wextra -Werror -Iinclude tests/test_data_path.cpp -o $(WORK)/checks/test_data_path
 	@./$(WORK)/checks/test_data_path
+	@$(CXX) -std=c++17 -Wall -Wextra -Werror -DRTW_WPA_USERSPACE -Iinclude -I"$(GENERATED)" tests/test_wpa_station.cpp $(GENERATED)/RtwWpaCrypto.cpp -o $(WORK)/checks/test_wpa_station
+	@./$(WORK)/checks/test_wpa_station
 	@./scripts/check_controller_abi24g720.sh

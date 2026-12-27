@@ -35,6 +35,17 @@ struct RtwJoinAuthAssoc24G720 {
 
 struct RtwJoinFailure24G720 {
     uint8_t bytes[0xa4] = {};
+    // 24H350 handleSupplicantEvent and updateConnectCompleteEvent.
+    // Carry the native supplicant failure and, for a four-way timeout,
+    // the extended timeout code. This is not proof of a mistyped password.
+    bool buildKeyFailure(const uint8_t *bssid, uint16_t peerReason) {
+        const bool timeout = !peerReason || peerReason == 15;
+        if (!build(bssid, 0x3f6, timeout ? 0xe00002d6U : 0xe00002e2U)) return false;
+        const uint16_t extended = timeout ? 0x3ed : 0xffff;
+        bytes[2] = static_cast<uint8_t>(extended);
+        bytes[3] = static_cast<uint8_t>(extended >> 8);
+        return true;
+    }
     bool build(const uint8_t *bssid, uint16_t ieeeFailure, uint32_t localError) {
         memset(bytes, 0, sizeof(bytes));
         if (!bssid || !RtwJoinRequest::unicast(bssid) || !ieeeFailure || !localError) return false;

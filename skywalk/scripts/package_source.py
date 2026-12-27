@@ -10,18 +10,18 @@ import re
 import tarfile
 import tempfile
 
-from build_layout import BUILD, ROOT
+from build_layout import BUILD, ROOT, CRYPTO, source_path
 
 # List inputs explicitly. A developer's checkout can also contain proprietary
 # collections, generated firmware, device captures and private local tools.
 FILES = """
-Makefile VERSION Info.plist LICENSE THIRD_PARTY_NOTICES.md README.md RELEASE_NOTES.md docs/BUILD.md docs/DIAGNOSTICS.md docs/WLAN_ABI.md
+Makefile VERSION Info.plist LICENSE THIRD_PARTY_NOTICES.md README.md RELEASE_NOTES.md docs/BUILD.md docs/DIAGNOSTICS.md docs/WLAN_ABI.md docs/INTEGRATION_AUDIT.md
 licenses/Realtek-firmware licenses/rtw88-BSD-3-Clause
 mk/kext.mk abi/infra_protocol.def abi/sequoia-x86_64.json abi/sequoia-x86_64-24H350.json
 scripts/package_source.py scripts/build_layout.py scripts/build_target.py scripts/target_abi.py scripts/audit_release_abi.py scripts/capture_station.py
 scripts/check_controller_abi24g720.sh scripts/check_safety.sh scripts/check_skywalk_vtable.py
 scripts/check_scan_completion_abi.py scripts/check_join_completion_abi.py
-include/RtwWlanTypes.hpp include/IO80211Controller24G720.hpp include/IO80211Dependencies.hpp include/IO80211FaultReporter.hpp
+include/RtwStationRules.hpp licenses/wireless-regdb include/RtwTxPower.hpp include/RtwWpaStation.hpp tests/test_wpa_station.cpp include/RtwWlanTypes.hpp include/IO80211Controller24G720.hpp include/IO80211Dependencies.hpp include/IO80211FaultReporter.hpp
 include/IO80211SkywalkABI24G720.hpp src/RtwBootTarget.c include/RtwBootTarget.h include/RtwChannel20.hpp
 include/RtwControlSnapshot24G720.hpp include/RtwDataPath.hpp include/RtwDmaMapping.hpp src/RtwFaultReporter.cpp
 include/RtwFaultReporter.hpp include/RtwJoin.hpp include/RtwJoinCompletion24G720.hpp include/RtwMgmtReport.hpp
@@ -37,7 +37,7 @@ tests/test_mgmt_report.cpp tests/test_mgmt_tx.cpp tests/test_open_join.cpp tests
 tests/test_rx_scan_result.cpp tests/test_rx_schedule.cpp tests/test_scan_completion.cpp
 tests/test_scan_result_payload.cpp tests/test_skywalk_vtable.py tests/test_station_mac.cpp
 tests/test_station_policy.cpp tests/test_target_abi.py tests/test_target_build.py
-""".split()
+""".split() + list(CRYPTO)
 
 
 def package():
@@ -51,7 +51,7 @@ def package():
         with candidate.open('wb') as raw, gzip.GzipFile(filename='', fileobj=raw, mode='wb', mtime=0) as stream, \
                 tarfile.open(fileobj=stream, mode='w', format=tarfile.USTAR_FORMAT) as archive:
             for rel in sorted(FILES):
-                path = ROOT / rel
+                path = source_path(rel)
                 if path.resolve(strict=True) != path or not path.is_file():
                     raise ValueError('external or nonregular source member: ' + rel)
                 data = path.read_bytes()

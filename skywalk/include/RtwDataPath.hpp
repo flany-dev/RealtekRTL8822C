@@ -9,8 +9,20 @@
 #include <string.h>
 #endif
 
-// Project-owned RTL8822CE Open 802.11 <-> 802.3 Ethernet II framing helpers,
+// Project-owned RTL8822CE 802.11 <-> 802.3 Ethernet II framing helpers,
 // PCI BEQ data TX ring state machine, and firmware H2C association payloads.
+// Non-QoS EAPOL and legacy data share a sequence space. Once TID 0
+// uses Block Ack, a group-key reply must not punch a hole in its window.
+struct RtwDataSequence {
+    uint16_t legacy = 0, tid0 = 0;
+    uint16_t next(bool qos, unsigned staged = 0) const {
+        return uint16_t(((qos ? tid0 : legacy) + staged) & 0xfffU);
+    }
+    void commit(bool qos, unsigned count) {
+        (qos ? tid0 : legacy) = next(qos,count);
+    }
+};
+
 class RtwDataFrame {
 public:
     static constexpr size_t EthernetHeaderBytes = 14;
@@ -18,7 +30,29 @@ public:
     static constexpr size_t WifiQosHeaderBytes = 26;
     static constexpr size_t LlcSnapBytes = 8;
     static constexpr size_t MaxEthernetBytes = 1518;
-    static constexpr size_t MaxWifiBytes = WifiQosHeaderBytes + LlcSnapBytes + (MaxEthernetBytes - EthernetHeaderBytes);
+    static constexpr size_t MaxWifiBytes = WifiQosHeaderBytes + 8 + LlcSnapBytes + (MaxEthernetBytes - EthernetHeaderBytes);
+
+    struct PacketNumber {
+        uint64_t pn = 0;
+        uint8_t tid = 0, key = 0;
+        bool group = false;
+    };
+    // MAC inserts the CCMP MIC. Only the eight-byte ExtIV is part of the TX buffer.
+    static bool protect(uint8_t *frame, size_t &length, size_t capacity, uint64_t &counter) {
+        if (!frame || length < 24 || length > capacity || capacity - length < 8 ||
+            (frame[0] != 8 && frame[0] != 0x88) || frame[1] != 1 || counter >= 0xffffffffffffULL)
+            return false;
+        const size_t hdr = frame[0] == 8 ? 24 : 26;
+        if (length < hdr + LlcSnapBytes) return false;
+        uint8_t *iv = frame + hdr;
+        memmove(iv + 8, iv, length - hdr);
+        const uint64_t pn = ++counter;
+        iv[0] = uint8_t(pn); iv[1] = uint8_t(pn >> 8); iv[2] = 0; iv[3] = 0x20;
+        for (unsigned i = 0; i < 4; ++i) iv[4+i] = uint8_t(pn >> (16 + 8*i));
+        length += 8;
+        frame[1] |= 0x40;
+        return true;
+    }
 
     enum class RxReject : uint8_t {
         Accepted = 0,
@@ -88,13 +122,15 @@ public:
     }
 
     /**
-     * Decapsulate an unencrypted FromDS=1 802.11 Data frame (FCS already
-     * stripped) from our associated AP into an 802.3 Ethernet II frame.
+     * Decapsulate an infrastructure MPDU with FCS already removed. A caller
+     * accepting CCMP must check the returned PN in delivery order.
      */
-    static RxReject decapsulateOpen80211To8023(const uint8_t *wifi, size_t wifiLen,
+    static RxReject decapsulate80211To8023(const uint8_t *wifi, size_t wifiLen,
                                                const uint8_t bssid[6], const uint8_t stationMac[6],
-                                               uint8_t *ethOut, size_t ethCap, size_t &ethLenOut) {
+                                               uint8_t *ethOut, size_t ethCap, size_t &ethLenOut,
+                                               PacketNumber *ccmp = nullptr, uint32_t descriptor = 0) {
         ethLenOut = 0;
+        if (ccmp) *ccmp = {};
         if (!wifi || !bssid || !stationMac || !ethOut) return RxReject::TooShort;
         if (wifiLen < WifiNonQosHeaderBytes + LlcSnapBytes) return RxReject::TooShort;
 
@@ -103,7 +139,9 @@ public:
         if ((fc0 & 0x0CU) != 0x08U) return RxReject::NotData;
         if (fc0 & 0x40U) return RxReject::NullData;          // Null / CF-Null subtypes
         if ((fc1 & 0x03U) != 0x02U) return RxReject::WrongDs;  // Require FromDS=1, ToDS=0
-        if (fc1 & 0x40U) return RxReject::Protected;         // Reject encrypted frames in Open mode
+        const bool encrypted = (fc1 & 0x40U) != 0;
+        if (encrypted && (!ccmp || (descriptor & 0xc000U) || (descriptor & (1U << 27)) ||
+                          ((descriptor >> 20) & 7U) != 4)) return RxReject::Protected;
 
         if (memcmp(wifi + 10, bssid, 6) != 0) return RxReject::WrongBssid; // Addr2 = BSSID
 
@@ -123,6 +161,18 @@ public:
             return RxReject::NotSnap;
 
         const uint8_t *llc = wifi + hdrLen;
+        if (encrypted) {
+            if (wifiLen < hdrLen + 16 + LlcSnapBytes || llc[2] || (llc[3] & 0x3f) != 0x20)
+                return RxReject::Protected;
+            ccmp->key = llc[3] >> 6;
+            ccmp->group = isMulticast;
+            ccmp->tid = (fc0 & 0x80) ? wifi[24] & 15U : 0;
+            ccmp->pn = llc[0] | (uint64_t(llc[1]) << 8);
+            for (unsigned i = 0; i < 4; ++i) ccmp->pn |= uint64_t(llc[i+4]) << (16 + i*8);
+            if (!ccmp->pn || (!isMulticast && ccmp->key)) return RxReject::Protected;
+            llc += 8;
+            wifiLen -= 16; // Exclude both ExtIV and MIC from payload length.
+        }
         const bool rfc1042 = (llc[0] == 0xAA && llc[1] == 0xAA && llc[2] == 0x03 &&
                               llc[3] == 0x00 && llc[4] == 0x00 && llc[5] == 0x00);
         const bool bridge8021h = (llc[0] == 0xAA && llc[1] == 0xAA && llc[2] == 0x03 &&
@@ -138,7 +188,7 @@ public:
         ethOut[12] = llc[6];                // EtherType high
         ethOut[13] = llc[7];                // EtherType low
         if (payloadLen > 0) {
-            memcpy(ethOut + EthernetHeaderBytes, wifi + hdrLen + LlcSnapBytes, payloadLen);
+            memcpy(ethOut + EthernetHeaderBytes, llc + LlcSnapBytes, payloadLen);
         }
         ethLenOut = ethLen;
         return RxReject::Accepted;
@@ -295,6 +345,7 @@ public:
     struct Frame {
         uint16_t length;
         uint8_t bytes[RtwDataFrame::MaxEthernetBytes];
+        RtwDataFrame::PacketNumber security;
     };
 
     bool active() const { return _window != 0; }
@@ -375,6 +426,7 @@ public:
         slot.used = true;
         slot.arrived = now;
         slot.frame.length = frame.length;
+        slot.frame.security = frame.security;
         memcpy(slot.frame.bytes, frame.bytes, frame.length);
         ++_buffered;
     }
@@ -500,7 +552,8 @@ public:
     // remain invisible to the device until both mappings synchronize.
     Result stage(const Buffers &b, const uint8_t *wifi, size_t wifiLen, bool band5,
                  uint16_t dataSn, uint8_t rateIdOverride, uint8_t initialRate, uint8_t ac,
-                 uint8_t aggregateSubframes = 0, uint8_t ampduDensity = 0) {
+                 uint8_t aggregateSubframes = 0, uint8_t ampduDensity = 0, uint8_t bw = 0) {
+        if (bw > 2 || (bw == 2 && !band5)) return Result::InvalidBuffer;
         if (ac >= AccessCategories || !b.descriptors || !b.payload || !wifi ||
             wifiLen < 24 || wifiLen > MaxFrameBytes ||
             b.descriptorBytes < Count * DescriptorBytes ||
@@ -524,8 +577,11 @@ public:
                                ((wifi[4] & 1U) ? (1U << 24) : 0U));
         // W1: QSEL=0 (BEQ), MACID=0, negotiated RA rate_id.
         const uint8_t rateId = (rateIdOverride != 0xFFU) ? rateIdOverride : (band5 ? 7U : 6U);
-        put32(payload + 4, static_cast<uint32_t>(rateId & 0x1FU) << 16);
-        // W4: initial data rate (legacy 0x04 or HT MCS 0x13/0x1b), W5: 20 MHz BW (0).
+        // rtw88 tx.c, RTW_TX_DESC_W1_SEC_TYPE = 3 for CAM AES.
+        put32(payload + 4, (static_cast<uint32_t>(rateId & 0x1FU) << 16) |
+                           ((wifi[1] & 0x40U) ? 3U << 22 : 0U));
+        // W4 seeds rate adaptation. W5 selects the negotiated data width.
+        put32(payload + 20, uint32_t(bw) << 5);
         put32(payload + 16, static_cast<uint32_t>(initialRate & 0x7FU));
         if (aggregateSubframes > 1 && aggregateSubframes <= 31 && wifiLen >= 26 &&
             wifi[0] == 0x88 && !(wifi[24] & 0x0fU)) {
@@ -598,6 +654,41 @@ private:
     uint64_t _issuedByAC[AccessCategories] = {}, _reclaimedByAC[AccessCategories] = {};
 };
 
+// rtw88 fw.c rtw_fw_ra_report_iter. Only MACID 0 is the infrastructure peer.
+struct RtwTxRate {
+    uint32_t mbps = 0, streams = 0, mcs = 0, mhz = 0, gi = 0;
+    bool vht = false;
+    static uint32_t report(const uint8_t *p, size_t n, uint8_t maxBw) {
+        if (!p || n < 9 || p[0] != 0x0c || p[3] || p[8] > maxBw || p[8] > 2) return 0;
+        unsigned r = p[2] & 127;
+        if ((r >= 28 && r < 44) || r > 63 || (r >= 12 && r < 28 && p[8] == 2) ||
+            (r >= 44 && !p[8] && (r-44)%10 == 9)) return 0;
+        return 0x10000U | (uint32_t(p[8])<<8) | p[2];
+    }
+    bool decode(uint32_t word) {
+        if (!(word & 0x10000U)) return false;
+        const unsigned r = word & 127, bw = (word>>8)&3;
+        if (bw > 2 || (r >= 28 && r < 44) || r > 63 || (r >= 12 && r < 28 && bw == 2)) return false;
+        *this = {};
+        if (r < 12) {
+            const uint8_t legacy[] = {1,2,5,11,6,9,12,18,24,36,48,54};
+            mbps = legacy[r];
+            return true;
+        }
+        vht = r >= 44;
+        streams = vht ? 1+(r-44)/10 : 1+(r-12)/8;
+        mcs = vht ? (r-44)%10 : r-12;
+        gi = word & 0x80 ? 400 : 800;
+        mhz = 20U << bw;
+        // Coded bits per symbol. One symbol takes 3200 ns plus GI.
+        const uint16_t bits[][10] = {{26,52,78,104,156,208,234,260,312,0},
+            {54,108,162,216,324,432,486,540,648,720},
+            {117,234,351,468,702,936,1053,1170,1404,1560}};
+        mbps = bits[bw][vht ? mcs : mcs%8]*streams*1000U/(3200+gi);
+        return mbps != 0;
+    }
+};
+
 // Pure builders for RTL8822CE H2C firmware association mailbox commands.
 struct RtwH2CMailboxPayloads {
     static uint8_t initialDataRate(bool ht, uint8_t mcs0, uint8_t mcs1) {
@@ -615,7 +706,7 @@ struct RtwH2CMailboxPayloads {
     }
 
     static void buildRaInfo(uint8_t macId, bool band5, bool ht, uint8_t mcs0, uint8_t mcs1,
-                            bool sgi20, uint32_t &w0Out, uint32_t &w1Out, uint8_t &rateIdOut) {
+                            bool shortGI, uint32_t &w0Out, uint32_t &w1Out, uint8_t &rateIdOut) {
         if (ht && mcs0 != 0) {
             rateIdOut = (mcs1 != 0) ? (band5 ? 4U : 2U) : (band5 ? 5U : 3U);
             w1Out = (band5 ? 0x00000030U : 0x00000015U) |
@@ -625,7 +716,7 @@ struct RtwH2CMailboxPayloads {
                     (static_cast<uint32_t>(macId) << 8) |
                     ((static_cast<uint32_t>(rateIdOut) & 0x1FU) << 16) |
                     (1U << 21) | // init_ra_lvl = 1
-                    (sgi20 ? (1U << 23) : 0U) |
+                    (shortGI ? (1U << 23) : 0U) |
                     (1U << 30);  // dis_pt = 1
             return;
         }
@@ -636,6 +727,19 @@ struct RtwH2CMailboxPayloads {
                 (1U << 21) | // init_ra_lvl = 1
                 (1U << 30);  // dis_pt = 1
         w1Out = band5 ? 0x00000FF0U : 0x00000FFFU;
+    }
+
+    static uint8_t operationalRate(bool band5, bool ht, uint8_t mcs0, uint8_t mcs1, bool sgi,
+                                   uint32_t vht, uint8_t bw, uint32_t &w0, uint32_t &w1, uint8_t &id) {
+        buildRaInfo(0,band5,ht,mcs0,mcs1,sgi,w0,w1,id);
+        if (!ht || !mcs0) return initialDataRate(false,0,0);
+        w0 |= uint32_t(bw) << 24;
+        if (!band5 || !(vht & 0x003ff000U)) return initialDataRate(true,mcs0,mcs1);
+        id = (vht & 0xffc00000U) ? 9 : 10;
+        w0 = (w0 & ~(31U<<16)) | (uint32_t(id)<<16) | (1U<<28);
+        w1 = vht | 0x10U;
+        for (int i=19; i>=0; --i) if (vht & (1U << (i+12))) return uint8_t(44+i);
+        return 4;
     }
 
     static void buildMediaStatus(uint8_t macId, bool connect, uint32_t &w0Out, uint32_t &w1Out) {

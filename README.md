@@ -1,22 +1,28 @@
 # RealtekRTL8822C
 
 RealtekRTL8822C is an x86_64 macOS PCIe driver for the Realtek RTL8822CE
-(`10ec:c822`). Release **v0.1.0** provides two drivers for the same PCI device:
+(`10ec:c822`). The **v0.1.1 release candidate** includes two drivers for the same PCI device.
 
 - **Ethernet** (`RealtekRTL8822C.kext`) presents an `IOEthernetController`
   interface and uses `RealtekRTL8822CMenu` and `rtl8822cctl` for Wi-Fi
   control.
-- **Skywalk** (`RTL8822CSkywalk.kext` version `0.0.1`) uses the native
-  macOS Wi-Fi interface and the system Wi-Fi menu. Debug and Release have
-  been tested on an RTL8822CE cut D system with **macOS 15.8.5
-  Sequoia, build `24H350`**, the only macOS build qualified for these
-  binaries. The current scope is passive scanning and Open networks on
-  2.4 GHz channels 1–11 at HT20. The macOS 15 Skywalk kext requires no
-  system root patches or OpenCore Legacy Patcher (OCLP). It runs with
-  System Integrity Protection (SIP) enabled on the reference system.
-  [Skywalk guide](SKYWALK.md)
+- **Skywalk** (`RTL8822CSkywalk.kext` version `0.0.2`) uses the native
+  macOS Wi-Fi interface and system menu. This build targets macOS 15.8.5
+  Sequoia (`24H350`). It adds WPA2-Personal with CCMP, non-DFS 5 GHz,
+  HT20/40, VHT20/40/80 and connected scans. Earlier Debug builds joined
+  WPA2 on both bands and carried 2.4 GHz traffic at HT40. The latest
+  regional fallback and 5 GHz wide operation still need hardware testing.
+  The reference installation runs with SIP enabled and requires no root
+  patches or OpenCore Legacy Patcher (OCLP).
 
-Enable only one of these kexts in a boot configuration for this device.
+Enable only one driver for the device in a boot configuration.
+
+**Check the Wi-Fi country before use.** Apple80211 country requests take
+priority. If macOS sends none, Skywalk uses the build setting, then a known
+board country and finally US. Outside the US, build for the country of use,
+for example `make -j4 all SKYWALK_REGION=RU` for Russia. Use
+`SKYWALK_REGION=00` for a restrictive fallback. Observe indoor and power
+limits. See the [Skywalk guide](SKYWALK.md#experimental-changes-for-v011).
 
 ## Ethernet support
 
@@ -126,17 +132,18 @@ destination's Boot Kernel Collection before producing a kext. See the
 [Skywalk guide](SKYWALK.md) for SDK inputs, detached collections, and
 diagnostics.
 
-## Release downloads
+## Release packaging
 
-Select one driver from the five archives listed in the
-[release notes](RELEASE_NOTES.md). Ethernet users can also download the
+The five planned archives are listed in the
+[release notes](RELEASE_NOTES.md). Ethernet users can also use the
 standalone menu app. The Skywalk archives are built for macOS 15.8.5
 (`24H350`).
 
 With the [Skywalk build inputs](SKYWALK.md#build-inputs) configured on the
 qualified target, `make release-assets` runs both verification suites and
 stages the GitHub Release ZIPs and SHA-256 checksums in
-`build/release-assets/`. The Ethernet verification gate used by GitHub
+`build/release-assets/`. It accepts only the default region policy. Regional
+builds stay local. The Ethernet verification gate used by GitHub
 Actions (`make release-check`) also needs the pinned Linux rtw88 checkout
 listed in [firmware provenance](firmware/README.md). This checkout is used
 to verify the register tables and is optional for building the kexts.

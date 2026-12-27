@@ -16,8 +16,8 @@ import sys
 import tempfile
 
 sys.dont_write_bytecode = True
-from audit_release_abi import (FIRMWARE_SHA256, FIRMWARE_SIZE, NOTICE_FILES, check_bundle, check_notices)
-from build_layout import BUILD, COMBINED, ROOT
+from audit_release_abi import (FIRMWARE_SHA256, FIRMWARE_SIZE, NOTICE_FILES, check_bundle, check_notices, supported_region)
+from build_layout import BUILD, COMBINED, ROOT, CRYPTO, source_path
 from check_join_completion_abi import check as check_join
 from check_scan_completion_abi import check as check_scan
 from check_skywalk_vtable import MachO, require
@@ -58,7 +58,9 @@ def source_identity():
                                         'scripts/check_join_completion_abi.py', 'scripts/check_scan_completion_abi.py',
                                         'scripts/check_safety.sh')]
     paths += sorted((ROOT / 'abi').glob('*.json'))
-    return digest(json_bytes({str(p.relative_to(ROOT)): digest(p.read_bytes()) for p in paths}))
+    inputs = {str(p.relative_to(ROOT)): digest(p.read_bytes()) for p in paths}
+    inputs.update({name: digest(source_path(name).read_bytes()) for name in CRYPTO})
+    return digest(json_bytes(inputs))
 
 
 def firmware_input():
@@ -228,6 +230,13 @@ def build_target(goals, native, target, kc_path, root, result):
     subprocess.run(['./scripts/check_safety.sh'], cwd=ROOT, check=True)
     version = (ROOT / 'VERSION').read_text().strip()
     require(re.fullmatch(r'\d+\.\d+\.\d+', version) and len(version) < 64, 'invalid kext VERSION')
+    region = os.environ.get('SKYWALK_REGION', '')
+    require(not region or supported_region(region), 'unsupported SKYWALK_REGION')
+    if region:
+        target['station_region'] = region
+    else:
+        target['station_default'] = 'US'
+    region_code = int.from_bytes(region.encode('ascii'), 'little')
     target.update(version=version, firmware_sha256=FIRMWARE_SHA256, profile=profile['name'], post_office_field=field, post_office_slot=slot,
                   profile_sha256=digest(json_bytes(profile)))
     print(f"Target macOS {target['product_version']} ({native.build}), {profile['name']}, KC {native.sha256}", flush=True)
@@ -238,13 +247,15 @@ def build_target(goals, native, target, kc_path, root, result):
     require((sysroot / 'SDKSettings.plist').is_file(), f'invalid macOS SDK: {sysroot}')
     compiler = subprocess.check_output(['clang++', '--version'], text=True)
     deployment_target = target['deployment_target']
-    key = digest(json_bytes([native.build, native.sha256, deployment_target, str(sdk), str(sysroot), compiler, shutil.which('clang++')]))
+    key = digest(json_bytes([native.build, native.sha256, deployment_target, region, str(sdk), str(sysroot), compiler, shutil.which('clang++')]))
     target['source_sha256'] = source_identity()
     work = BUILD / '.work' / key
     temporary = work / 'tmp'
     temporary.mkdir(parents=True, exist_ok=True)
     os.environ['TMPDIR'] = str(temporary)
     gen = work / 'generated'
+    for name in CRYPTO:
+        put(gen / Path(name).name, source_path(name).read_bytes())
     rows = [', '.join(f'0x{b:02x}' for b in firmware[i:i+16]) for i in range(0, len(firmware), 16)]
     put(gen / 'rtw8822c_fw.h', 'alignas(4) static const unsigned char rtw8822c_fw[] = {\n' +
         ',\n'.join(rows) + '\n};\nstatic constexpr unsigned rtw8822c_fw_len = sizeof(rtw8822c_fw);\n')
@@ -255,6 +266,7 @@ def build_target(goals, native, target, kc_path, root, result):
     put(gen / 'RtwControllerTail.inc', controller_tail(native))
     put(gen / 'IOKit/network/IONetworkController.h', network_header(sdk, native))
     put(gen / 'RtwTargetABI.h', '#pragma once\n' +
+        f'#define RTW_STATION_REGION {region_code:#x}\n' +
         f'#define RTW_TARGET_BUILD "{native.build}"\n#define RTW_KEXT_VERSION "{version}"\n' +
         f'#define RTW_TARGET_KERNEL_UUID "{target["images"]["com.apple.kernel"]}"\n' +
         f'#define RTW_TARGET_BOOTKC_UUID "{native.uuid}"\n' +
@@ -317,6 +329,7 @@ def build_target(goals, native, target, kc_path, root, result):
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 (stage / config).rename(dest)
             else:
+                check_notices(dest / (NAME + '.kext') / 'Contents')
                 for rel in ('Contents/Info.plist', 'Contents/MacOS/' + NAME, *('Contents/Resources/'+n for n in NOTICE_FILES)):
                     require((dest / (NAME + '.kext') / rel).read_bytes() ==
                             (stage / config / (NAME + '.kext') / rel).read_bytes(),

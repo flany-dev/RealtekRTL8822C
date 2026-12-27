@@ -15,6 +15,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from check_skywalk_vtable import KC_PATH, KC_SHA256_BY_BUILD, vtable_symbol
+from build_layout import CRYPTO, source_path
 from build_target import FIRMWARE_SHA256, firmware_input, kernel_headers
 from target_abi import (CONTROLLER_START, DISPATCH, GET_OFFICE, KC_RELATIVE, POST, POST_SYNC,
                         VERSION_PLIST, function, protocol_consumers, read_target, select_profile)
@@ -67,6 +68,8 @@ def run_suite(tmp, reference_kc):
         shutil.copy2(ROOT / name, project / name)
     for name in ('src', 'include', 'scripts', 'abi', 'mk', 'tests', 'licenses'):
         shutil.copytree(ROOT / name, project / name, ignore=shutil.ignore_patterns('build', '__pycache__'))
+    for name in CRYPTO:
+        shutil.copy2(source_path(name), project / name)
     firmware = tmp / 'external inputs/rtw8822c_fw.bin'
     firmware.parent.mkdir()
     firmware.write_bytes(firmware_input())
@@ -83,7 +86,7 @@ def run_suite(tmp, reference_kc):
     kc = volume(shifted, '24Z811', data)
 
     def make(root, *goals, success=True, extra=()):
-        env = {k: v for k, v in os.environ.items() if k not in ('ABI_KC', 'ABI_BUILD', 'TARGET_ROOT', 'MAKEFLAGS', 'MFLAGS', 'MAKELEVEL')}
+        env = {k: v for k, v in os.environ.items() if k not in ('ABI_KC', 'ABI_BUILD', 'TARGET_ROOT', 'MAKEFLAGS', 'MFLAGS', 'MAKELEVEL', 'SKYWALK_REGION')}
         env['RTL8822C_FIRMWARE'] = str(firmware)
         cmd = ['/usr/bin/make', '-j3', *goals, f'TARGET_ROOT={root}', f'MAC_KERNEL_SDK={sdk}', *extra]
         res = subprocess.run(cmd, cwd=project, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -101,6 +104,15 @@ def run_suite(tmp, reference_kc):
         return directory, plistlib.loads(plist.read_bytes())['RTL8822CTarget']
     ad, at = finished('24Z810', 'Debug')
     sd, st = finished('24Z811', 'Release')
+    assert 'station_region' not in at and at['station_default'] == 'US'
+    assert 'unsupported SKYWALK_REGION' in make(alias, 'debug', success=False, extra=['SKYWALK_REGION=DB'])
+    make(alias, 'all', extra=['SKYWALK_REGION=00'])
+    restricted = finished('24Z810','Release')[1]
+    assert restricted['station_region'] == '00' and 'station_default' not in restricted
+    make(alias, 'all', extra=['SKYWALK_REGION=DZ'])
+    assert finished('24Z810','Release')[1]['station_region'] == 'DZ'
+    make(alias, 'all')
+    assert 'station_region' not in finished('24Z810','Debug')[1]
     assert at['build'] == '24Z810' and at['post_office_field'] == 0xb08
     assert st['build'] == '24Z811' and st['post_office_field'] == 0xb40
     assert (ad/'Debug').exists() and (ad/'Release').exists() and not (sd/'Debug').exists()
@@ -133,7 +145,13 @@ def run_suite(tmp, reference_kc):
     # Alter a copy, never the selected generation. Standalone audit must catch both.
     sample = tmp / 'Release/RTL8822CSkywalk.kext'
     shutil.copytree(sd/'Release/RTL8822CSkywalk.kext', sample)
-    for name in ('Resources/licenses/Realtek-firmware', 'MacOS/RTL8822CSkywalk'):
+    extra = sample / 'Contents/Resources/local-only.py'
+    extra.write_text('# private fixture')
+    result = subprocess.run([*audit, '--target-root', str(shifted), str(sample)], text=True,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    assert result.returncode and 'unexpected bundle contents' in result.stdout, result.stdout
+    extra.unlink()
+    for name in ('Resources/licenses/Realtek-firmware', 'Resources/licenses/wireless-regdb', 'MacOS/RTL8822CSkywalk'):
         path = sample / 'Contents' / name
         original = path.read_bytes()
         offset = original.index(firmware.read_bytes()) if name.startswith('MacOS') else 0
@@ -144,7 +162,7 @@ def run_suite(tmp, reference_kc):
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         assert result.returncode and ('changed notice' if name.startswith('Resources') else 'embedded firmware') in result.stdout, result.stdout
         path.write_bytes(original)
-    print('PASS: standalone bundle audit rejected a changed notice and altered embedded firmware')
+    print('PASS: standalone bundle audit rejected extra files, a changed notice and altered embedded firmware')
     duplicate = project / 'abi/duplicate.json'
     duplicate.write_text(json.dumps(profile))
     try:

@@ -81,7 +81,7 @@ KERNEL_PROFILE_LDFLAGS := -Wl,-oso_prefix,.
 TOOL_PROFILE_FLAGS := $(KERNEL_PROFILE_FLAGS)
 TOOL_PROFILE_LDFLAGS := $(KERNEL_PROFILE_LDFLAGS)
 else
-KERNEL_PROFILE_FLAGS := -O2 -g -DNDEBUG -DRTW_DEBUG=0
+KERNEL_PROFILE_FLAGS := -O2 -g -DNDEBUG -DRTW_DEBUG=0 -fdebug-compilation-dir=. -ffile-prefix-map="$(CURDIR)"=.
 TOOL_PROFILE_FLAGS := -O2 -DNDEBUG -DRTW_DEBUG=0
 endif
 APP_PROFILE_FLAGS := -O
@@ -478,9 +478,12 @@ package-internal: check symbols
 	ditto docs/BLUETOOTH_COEXISTENCE_AUDIT.md \
 		build/package/$(PROJECT)-$(VERSION)$(PACKAGE_SUFFIX)/docs/BLUETOOTH_COEXISTENCE_AUDIT.md
 	@mkdir -p build/package/$(PROJECT)-$(VERSION)$(PACKAGE_SUFFIX)/skywalk/docs
+	@mkdir -p build/package/$(PROJECT)-$(VERSION)$(PACKAGE_SUFFIX)/skywalk/licenses
+	ditto skywalk/licenses/wireless-regdb skywalk/licenses/Realtek-firmware skywalk/licenses/rtw88-BSD-3-Clause \
+		build/package/$(PROJECT)-$(VERSION)$(PACKAGE_SUFFIX)/skywalk/licenses/
 	ditto skywalk/RELEASE_NOTES.md skywalk/THIRD_PARTY_NOTICES.md \
 		build/package/$(PROJECT)-$(VERSION)$(PACKAGE_SUFFIX)/skywalk/
-	ditto skywalk/docs/BUILD.md skywalk/docs/DIAGNOSTICS.md skywalk/docs/WLAN_ABI.md \
+	ditto skywalk/docs/BUILD.md skywalk/docs/DIAGNOSTICS.md skywalk/docs/WLAN_ABI.md skywalk/docs/INTEGRATION_AUDIT.md \
 		build/package/$(PROJECT)-$(VERSION)$(PACKAGE_SUFFIX)/skywalk/docs/
 	@mkdir -p build/package/$(PROJECT)-$(VERSION)$(PACKAGE_SUFFIX)/firmware
 	ditto firmware/README.md \

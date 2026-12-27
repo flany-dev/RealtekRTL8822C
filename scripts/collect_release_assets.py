@@ -34,9 +34,11 @@ def verify_archive(path, root, required):
         entries = archive.namelist()
         if archive.testzip() or len(entries) != len(set(entries)):
             raise ValueError(f"invalid archive: {path.name}")
-        if any(name.split("/", 1)[0] != root or ".." in PurePosixPath(name).parts
-               for name in entries):
-            raise ValueError(f"unexpected archive root: {path.name}")
+        expected = {f"{root}/{name}" for name in required}
+        directories = {str(parent) + "/" for name in expected
+                       for parent in PurePosixPath(name).parents if parent.parts}
+        if set(entries) != expected | directories:
+            raise ValueError(f"unexpected release contents: {path.name}")
         for name, source in required.items():
             contents = archive.read(f"{root}/{name}")
             if contents != source.read_bytes():
@@ -52,6 +54,8 @@ def collect(build_number):
     if (target["build"] != build_number
             or target["version"] != Path("skywalk/VERSION").read_text().strip()):
         raise ValueError("Skywalk target.json does not identify the release target")
+    if "station_region" in target or target.get("station_default") != "US":
+        raise ValueError("public assets require the default Skywalk region policy")
     output = build / "release-assets"
     with tempfile.TemporaryDirectory(dir=build) as tmp:
         stage = Path(tmp) / "assets"
@@ -68,6 +72,7 @@ def collect(build_number):
                     "Contents/Resources/LICENSE", "Contents/Resources/THIRD_PARTY_NOTICES.md",
                     "Contents/Resources/licenses/Realtek-firmware",
                     "Contents/Resources/licenses/rtw88-BSD-3-Clause",
+                    "Contents/Resources/licenses/wireless-regdb",
                 )
             })
             ethernet_name = f"RealtekRTL8822C-{version}-{profile}"
@@ -89,7 +94,8 @@ def collect(build_number):
         verify_archive(app_zip, app.name, {
             name: app / name for name in (
                 "Contents/Info.plist", "Contents/MacOS/RealtekRTL8822CMenu",
-                "Contents/Resources/LICENSE",
+                "Contents/Resources/LICENSE", "Contents/Resources/AppIcon.icns",
+                "Contents/_CodeSignature/CodeResources",
             )
         })
         sums = [f"{sha256(path.read_bytes())}  {path.name}\n" for path in sorted(stage.glob("*.zip"))]

@@ -3,6 +3,7 @@
 
 #include "RtwRxScanResult24G720.hpp"
 #include "RtwChannel20.hpp"
+#include "RtwTxPower.hpp"
 #if defined(KERNEL)
 #include <libkern/libkern.h>
 #else
@@ -103,6 +104,20 @@ struct RtwWmmParameters {
     uint32_t ac[4] = {};
     uint8_t slotUS = 0;
 
+    // wireless-regdb ETSI client access categories, ordered by ACI.
+    // ECW fields are exponents and TXOP is in units of 32 microseconds.
+    static uint32_t regional(uint32_t value, unsigned ac, bool constrained) {
+        if (!constrained || ac >= 4) return value;
+        const unsigned cwMin[] = {4,4,3,2}, cwMax[] = {10,10,4,3};
+        const unsigned aifs[] = {43,79,34,34}; // SIFS 16 us, slot 9 us
+        const unsigned txop[] = {187,187,125,62};
+        unsigned a = value & 255, lo = (value>>8)&15, hi = (value>>12)&15, t = value>>16;
+        if (a < aifs[ac]) a = aifs[ac];
+        if (lo < cwMin[ac]) lo = cwMin[ac];
+        if (hi < cwMax[ac]) hi = cwMax[ac];
+        if (t > txop[ac]) t = txop[ac];
+        return (t<<16) | (hi<<12) | (lo<<8) | a;
+    }
     static bool isWmm(const uint8_t *v, size_t n) {
         return n >= 7 && v[0] == 0 && v[1] == 0x50 && v[2] == 0xf2 && v[3] == 2 && v[5] == 1 &&
                ((v[4] == 0 && n == 7) || (v[4] == 1 && n == 24));
@@ -132,14 +147,19 @@ struct RtwJoinPlan {
     uint8_t rates[12] = {}, rateCount = 0;
     uint8_t rsn[257] = {};
     uint16_t rsnLength = 0, capabilities = 0;
+    uint16_t apRsnOffset = 0, apRsnLength = 0; // In the admitted, owned beacon snapshot.
     uint16_t apHtCapInfo = 0;
     uint8_t apHtAmpduParams = 0, apHtMcs0 = 0, apHtMcs1 = 0;
     bool htSupported = false;
+    uint8_t apLimit = 127;
+    RtwStationPolicy::Width width;
+    uint16_t apVhtMap = 0xffff;
+    bool apSgi80 = false, vht = false;
     Security security = Security::Open;
     uint8_t candidateIndex = 0;
 };
 
-// Bounded 20 MHz management policy with HT20 2x2 + WMM negotiation when supported by the AP.
+// WCL selects a primary. Negotiate bandwidth separately from the operation IEs.
 namespace RtwJoinPolicy {
 // IEEE 802.11 HT Capabilities IE. HT20, two spatial streams (SMPS disabled),
 // short GI, MCS 0..15, highest RX rate 144 Mb/s. MCS32 requires 40 MHz.
@@ -148,6 +168,85 @@ constexpr uint8_t StationHt20IE[] = {
     0xff, 0xff, 0, 0, 0, 0, 0, 0, 0, 0, 144, 0, 1, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0
 };
+constexpr uint8_t StationVhtIE[] = {
+    191, 12, 0xb2, 0x71, 0xd0, 0x03, 0xfa, 0xff, 0x0c, 3, 0xfa, 0xff, 0x0c, 3
+};
+inline void htCapability(uint8_t *ie, bool wide) {
+    memcpy(ie, StationHt20IE, sizeof(StationHt20IE));
+    if (wide) {
+        ie[2] |= 0x42; // 20/40, short GI at 40 MHz
+        ie[15] = 0x2c;
+        ie[16] = 1;
+    }
+}
+inline uint32_t vhtRates(uint16_t beacon, uint16_t response, unsigned bw) {
+    uint32_t mask = 0;
+    for (unsigned i=0; i<2; ++i) {
+        unsigned a = (beacon >> (2*i)) & 3, b = (response >> (2*i)) & 3;
+        if (a == 3 || b == 3) break;
+        unsigned mcs = (a < b ? a : b) + 7;
+        if (!bw && mcs == 9) mcs = 8;
+        mask |= ((1U << (mcs+1))-1) << (12+10*i);
+    }
+    return mask;
+}
+struct Operation {
+    uint8_t ht = 0, secondary = 0, vht = 0, center = 0, other = 0;
+    bool hasHt = false, hasVht = false, invalid = false;
+    void read(uint8_t tag, const uint8_t *v, unsigned length) {
+        if (tag == 61) {
+            if (hasHt || length != 22) { invalid = true; return; }
+            hasHt = true;
+            ht = v[0]; secondary = v[1] & 7;
+        } else if (tag == 192) {
+            if (hasVht || length != 5) { invalid = true; return; }
+            hasVht = true;
+            vht = v[0]; center = v[1]; other = v[2];
+        }
+    }
+    RtwStationPolicy::Width choose(uint8_t ch, bool wide, bool ac) const {
+        RtwStationPolicy::Width result{ch,0,0};
+        if (!wide || invalid || ht != ch || (secondary != 5 && secondary != 7)) return result;
+        RtwStationPolicy::Width pair{uint8_t(ch + (secondary == 5 ? 2 : -2)),1,uint8_t(secondary == 5 ? 2 : 1)};
+        if (!pair.valid(ch)) return result;
+        if (ac && vht == 1 && (!other || int(other)-center == 8 || int(center)-other == 8)) {
+            for (uint8_t i=1; i<=4; ++i) {
+                RtwStationPolicy::Width block{center,2,i};
+                if (block.valid(ch) && block.secondaryCenter() == pair.center) return block;
+            }
+        }
+        return pair;
+    }
+};
+inline bool constrain(RtwJoinPlan &plan, const RtwTxPower::Efuse &board, uint16_t country,
+                      const uint8_t *ies, size_t bytes) {
+    using namespace RtwStationPolicy;
+    if (!admitsBSS(ies,bytes,plan.channel,country,&plan.apLimit)) return false;
+    RtwTxPower power;
+    if (!RtwTxPower::make(board,plan.channel,country,power,{},plan.apLimit)) return false;
+    while (plan.width.bw) {
+        uint8_t cap = plan.apLimit;
+        bool ok = plan.width.allowed(plan.channel,country);
+        for (unsigned i=0; ok && i<(1U<<plan.width.bw); ++i) {
+            uint8_t sub = uint8_t(plan.width.center - 2*((1U<<plan.width.bw)-1) + 4*i);
+            uint8_t limit = 0;
+            ok = admitsBSS(ies,bytes,sub,country,&limit);
+            if (limit < cap) cap = limit;
+        }
+        if (ok && RtwTxPower::make(board,plan.channel,country,power,plan.width,cap)) {
+            plan.apLimit = cap;
+            return true;
+        }
+        // Without a usable 80 MHz profile do not advertise an 80 MHz
+        // receiver to a wide AP. Its HT operation can still supply 40/20.
+        plan.vht = false;
+        if (plan.width.bw == 1) break;
+        const auto center = plan.width.secondaryCenter();
+        plan.width = {center,1,uint8_t(plan.channel > center ? 1 : 2)};
+    }
+    plan.width = {plan.channel,0,0};
+    return true;
+}
 static_assert(sizeof(StationHt20IE) == 28, "HT Capabilities IE size");
 
 inline bool rateSupported(uint8_t rate, bool band5) {
@@ -202,8 +301,11 @@ inline RtwJoinResult prepare(const RtwJoinRequest &request, unsigned candidate,
         return RtwJoinResult::InvalidRequest;
     const auto &c = request.candidates[candidate];
     const auto &m = bss.metadata;
+    // WCL on 24H350 supplies context 4 for WPA2-PSK. Keep this opaque
+    // value scoped to PSK and validate both RSN IEs and the PMK below.
+    const bool pskContext = request.authUpper == 8 && request.authContext == 4;
     if (request.authLower != 1 || (request.authUpper != 0 && request.authUpper != 8) ||
-        request.authContext || request.extraAuth || request.rsnxeLength ||
+        (request.authContext && !pskContext) || request.extraAuth || request.rsnxeLength ||
         RtwJoinRequest::nonzero(c.alternate, 6)) return RtwJoinResult::UnsupportedMode;
     if (m.ssid_len != request.ssidLength || !m.ssid_len || m.ssid_len > 32 ||
         memcmp(m.ssid, request.ssid, m.ssid_len) || memcmp(m.bssid, c.bssid, 6) ||
@@ -215,6 +317,7 @@ inline RtwJoinResult prepare(const RtwJoinRequest &request, unsigned candidate,
     size_t rsnBytes = 0;
     bool seenSSID = false, seenRates = false, seenExtended = false, wpa = false;
     bool apHt = false, apWmm = false;
+    Operation op;
     RtwJoinPlan next;
     for (size_t pos = 0; pos < m.ie_len;) {
         if (m.ie_len - pos < 2) return RtwJoinResult::InvalidRequest;
@@ -246,11 +349,17 @@ inline RtwJoinResult prepare(const RtwJoinRequest &request, unsigned candidate,
                 }
             }
         } else if (ie[0] == 45 && ie[1] == 26) {
+            if (apHt) return RtwJoinResult::InvalidRequest;
             apHt = true;
             next.apHtCapInfo = RtwJoinRequest::u16(ie + 2);
             next.apHtAmpduParams = ie[4];
             next.apHtMcs0 = ie[5];
             next.apHtMcs1 = ie[6];
+        } else if (ie[0] == 61 || ie[0] == 192) {
+            op.read(ie[0],ie+2,ie[1]);
+        } else if (ie[0] == 191 && ie[1] == 12) {
+            next.apVhtMap = RtwJoinRequest::u16(ie+6);
+            next.apSgi80 = ie[2] & 0x20;
         } else if (ie[0] == 48) {
             if (rsn) return RtwJoinResult::Security;
             rsn = ie;
@@ -273,6 +382,8 @@ inline RtwJoinResult prepare(const RtwJoinRequest &request, unsigned candidate,
             request.keyCipher != 6 || request.keyLength != 32)
             return RtwJoinResult::Security;
         next.security = RtwJoinPlan::Security::WPA2PSK;
+        next.apRsnOffset = static_cast<uint16_t>(rsn - bss.ies);
+        next.apRsnLength = static_cast<uint16_t>(rsnBytes);
         next.rsnLength = request.rsnLength;
         memcpy(next.rsn, request.rsn, next.rsnLength);
     }
@@ -280,6 +391,10 @@ inline RtwJoinResult prepare(const RtwJoinRequest &request, unsigned candidate,
     memcpy(next.bssid, c.bssid, 6);
     next.ssidLength = request.ssidLength;
     next.channel = m.channel;
+    next.vht = next.htSupported && m.channel > 14 && (next.apVhtMap & 3) != 3 && op.hasVht && !op.invalid;
+    next.width = op.choose(next.channel,next.htSupported && (next.apHtCapInfo & 2) &&
+                           (m.channel > 14 || !(next.apHtCapInfo & 0x4000)),next.vht);
+    if (op.vht && next.width.bw != 2) next.vht = false;
     next.candidateIndex = static_cast<uint8_t>(candidate);
     // ESS, optional local short preamble/slot, and selected privacy only.
     next.capabilities = static_cast<uint16_t>(1 | (m.cap_info & 0x0420) |
@@ -322,7 +437,9 @@ public:
         _failure = Failure::None;
         _attempts = 0;
         _status = _aid = 0;
-        _htNegotiated = _htSgi20 = false;
+        _width = {_plan.channel,0,0};
+        _vhtMask = 0;
+        _htNegotiated = _shortGI = false;
         _htMcs0 = _htMcs1 = _htAmpduParams = 0;
         _sequence = static_cast<uint16_t>((_sequence + 1) & 0xfff);
         _deadline = deadline(now, ResponseMS);
@@ -363,15 +480,20 @@ public:
         }
         memcpy(out + pos, _plan.rsn, _plan.rsnLength);
         pos += _plan.rsnLength;
-        if (_plan.htSupported && pos + 40 <= capacity) {
+        if (_plan.htSupported) {
+            if (pos + 40 + (_plan.vht ? sizeof(RtwJoinPolicy::StationVhtIE) : 0) > capacity) return 0;
             // 802.11e QoS Capability (Tag 46).
             out[pos++] = 46;
             out[pos++] = 1;
             out[pos++] = 0x00;
 
-            memcpy(out + pos, RtwJoinPolicy::StationHt20IE, sizeof(RtwJoinPolicy::StationHt20IE));
+            RtwJoinPolicy::htCapability(out + pos,_plan.width.bw != 0);
             pos += sizeof(RtwJoinPolicy::StationHt20IE);
 
+            if (_plan.vht) {
+                memcpy(out+pos,RtwJoinPolicy::StationVhtIE,sizeof(RtwJoinPolicy::StationVhtIE));
+                pos += sizeof(RtwJoinPolicy::StationVhtIE);
+            }
             // WMM Information Element (Tag 221, 7 bytes).
             static const uint8_t wmmInfo[9] = {
                 221, 7, 0x00, 0x50, 0xf2, 0x02, 0x00, 0x01, 0x00
@@ -477,7 +599,9 @@ public:
         _plan = {};
         memset(_local, 0, sizeof(_local));
         _aid = 0;
-        _htNegotiated = _htSgi20 = false;
+        _width = {_plan.channel,0,0};
+        _vhtMask = 0;
+        _htNegotiated = _shortGI = false;
         _htMcs0 = _htMcs1 = _htAmpduParams = 0;
     }
     bool ownsRadio() const { return _phase != Phase::Idle && _phase != Phase::Failed; }
@@ -488,11 +612,13 @@ public:
     uint64_t expires() const { return _deadline; }
     uint16_t status() const { return _status; }
     uint16_t aid() const { return _aid; }
+    RtwStationPolicy::Width width() const { return _width; }
+    uint32_t vhtMask() const { return _vhtMask; }
     bool htNegotiated() const { return _htNegotiated; }
     uint8_t htMcs0() const { return _htMcs0; }
     uint8_t htMcs1() const { return _htMcs1; }
     uint8_t htAmpduParams() const { return _htAmpduParams; }
-    bool htSgi20() const { return _htSgi20; }
+    bool shortGI() const { return _shortGI; }
     const RtwWmmParameters &wmm() const { return _wmm; }
 
 private:
@@ -503,17 +629,28 @@ private:
     void fail(Failure why) { _failure = why; _phase = Phase::Failed; _aid = 0; }
     void parseAssocResponseHt(const uint8_t *p, size_t n, uint16_t capabilities) {
         _wmm = {};
-        _htNegotiated = _htSgi20 = false;
+        _width = {_plan.channel,0,0};
+        _vhtMask = 0;
+        _htNegotiated = _shortGI = false;
         _htMcs0 = _htMcs1 = _htAmpduParams = 0;
         if (!_plan.htSupported) return;
         bool respHt = false, respWmm = false;
-        uint16_t respHtCap = 0;
+        uint16_t respHtCap = 0, respVhtMap = 0xffff;
+        RtwJoinPolicy::Operation op;
+        bool respSgi80 = false, respVht = false;
         uint8_t respMcs0 = 0, respMcs1 = 0, respAmpdu = 0;
         for (size_t pos = 0; pos + 2 <= n;) {
             const uint8_t tag = p[pos], len = p[pos + 1];
             if (size_t(len) + 2 > n - pos) break;
             const uint8_t *val = p + pos + 2;
-            if (tag == 45 && len == 26) {
+            op.read(tag,val,len);
+            if (tag == 191 && len == 12) {
+                if (respVht) return;
+                respVht = true;
+                respVhtMap = RtwJoinRequest::u16(val+4);
+                respSgi80 = val[0] & 0x20;
+            } else if (tag == 45 && len == 26) {
+                if (respHt) return;
                 respHt = true;
                 respHtCap = RtwJoinRequest::u16(val);
                 respAmpdu = val[2];
@@ -532,7 +669,16 @@ private:
             _htMcs0 = mcs0;
             _htMcs1 = mcs1;
             _htAmpduParams = respAmpdu;
-            _htSgi20 = (respHtCap & (1U << 5)) != 0;
+            const bool ac = _plan.vht && (respVhtMap & 3) != 3;
+            const auto chosen = op.choose(_plan.channel,(respHtCap & 2) &&
+                (_plan.channel > 14 || !(respHtCap & 0x4000)),ac);
+            if (chosen.bw && _plan.width.bw && chosen.secondaryCenter() == _plan.width.secondaryCenter()) {
+                if (chosen.bw == 2 && _plan.width.bw == 2 && chosen.center == _plan.width.center) _width = chosen;
+                else _width = {chosen.secondaryCenter(),1,uint8_t(_plan.channel > chosen.secondaryCenter() ? 1 : 2)};
+            }
+            if (ac) _vhtMask = RtwJoinPolicy::vhtRates(_plan.apVhtMap,respVhtMap,_width.bw);
+            _shortGI = _width.bw == 2 ? (respSgi80 && _plan.apSgi80) :
+                (respHtCap & _plan.apHtCapInfo & (1U << (5+_width.bw))) != 0;
         }
     }
     bool responseRates(const uint8_t *p, size_t n) const {
@@ -561,7 +707,9 @@ private:
     uint64_t _generation = 0, _deadline = 0;
     uint16_t _status = 0, _aid = 0, _sequence = 0;
     uint8_t _attempts = 0;
-    bool _htNegotiated = false, _htSgi20 = false;
+    RtwStationPolicy::Width _width;
+    uint32_t _vhtMask = 0;
+    bool _htNegotiated = false, _shortGI = false;
     RtwWmmParameters _wmm;
     uint8_t _htMcs0 = 0, _htMcs1 = 0, _htAmpduParams = 0;
     Phase _phase = Phase::Idle;

@@ -12,6 +12,8 @@
 #include "RtwRxScanCache.hpp"
 #include "RtwPassiveScan.hpp"
 #include "RtwStationPolicy.hpp"
+#include "RtwTxPower.hpp"
+#include "RtwWpaStation.hpp"
 #include "RtwRxRing.hpp"
 #include "RtwDmaMapping.hpp"
 #include "RtwRxSchedule.hpp"
@@ -60,7 +62,9 @@ private:
     bool _hasStationAddress = false;
     alignas(uint32_t) uint32_t _stopping = 0, _frontendReady = 0;
     alignas(uint32_t) uint32_t _countryCode = 0;
-    uint16_t _boardCountry = 0;
+    uint16_t _boardCountry = RtwStationPolicy::World;
+    uint32_t _countryNotice = 0;
+    void deliverCountryNotice();
     IOMapper *_dmaMapper = nullptr;
     IOBufferMemoryDescriptor *_bcnDesc = nullptr, *_h2cDesc = nullptr, *_h2cPayload = nullptr;
     IODMACommand *_bcnDma = nullptr, *_h2cDma = nullptr, *_h2cPayloadDma = nullptr;
@@ -78,7 +82,7 @@ private:
     uint32_t _txEpoch = 0;
     uint32_t _txWaitingQueues = 0; // Protected by _txLock, one bit per submission queue.
     bool _txCompletionFault = false; // Protected by _txLock.
-    uint32_t _scanRcr = 0, _previousEdca[4] = {};
+    uint32_t _scanRcr = 0, _previousEdca[4] = {}, _peerEdca[4] = {};
     uint8_t _previousSlotUS = 0;
     bool _linkedRxFilter = false, _wmmApplied = false;
 #if RTW_SKYWALK_DEBUG
@@ -87,7 +91,7 @@ private:
     uint64_t _priorReclaimed = 0;
     uint64_t _txCompletedPackets = 0, _txCompletedBytes = 0, _txQueueRestarts = 0;
     uint32_t _txCompletionError = 0;
-    uint64_t _dataRxLegacyFrames = 0, _dataRxHtFrames = 0, _joinRequests = 0;
+    uint64_t _dataRxLegacyFrames = 0, _dataRxHtFrames = 0, _dataRxVhtFrames = 0, _joinRequests = 0;
 #endif
     uint8_t _macAddress[6] = {};
     bool _stationMacCoherent = true; // Protected by _rxLock after startup.
@@ -117,7 +121,6 @@ private:
     RtwPassiveScan _passiveScan; // Native queue only.
     uint64_t _scanStartedMS = 0;
     uint64_t _scanFinishedMS = 0;
-    uint64_t _scanMinObservation = 0;
     alignas(uint32_t) uint32_t _scanOwnsRadio = 0;
     alignas(uint32_t) uint32_t _joinOwnsRadio = 0;
     alignas(uint32_t) uint32_t _radioPowerOn = 0;
@@ -165,10 +168,23 @@ private:
     alignas(uint32_t) uint32_t _dataPathActive = 0;
     uint8_t _dataBssid[6] = {};
     uint8_t _dataChannel = 0;
-    uint16_t _dataTxSeq = 0;
+    RtwDataSequence _dataTxSeq;
     bool _dataHtNegotiated = false;
+    bool _protectedTx = false; // _txLock, independent of WLAN session teardown
+    uint64_t _txPn = 0;
+    RtwWpaStation _wpa;
+    struct SecurityIO {
+        RTL8822CSkywalk *driver;
+        bool nonce(uint8_t *out);
+        bool install(uint8_t slot, const uint8_t *key);
+        bool erase(uint8_t slot);
+        bool send(const uint8_t *eapol, size_t length, bool protect);
+    };
+    void recordSecurity();
     uint8_t _dataRateId = 6;
     uint8_t _dataInitialRate = 0x04;
+    RtwStationPolicy::Width _dataWidth;
+    uint32_t _reportedRate = 0;
     RtwBlockAck::Transmit _txBlockAck; // _txLock, acquired after _rxLock if both are needed.
 #if RTW_SKYWALK_DEBUG
     uint32_t _baRequests = 0, _baResponses = 0, _rxBaAccepted = 0;
@@ -182,9 +198,24 @@ private:
     IOWorkLoop *_skywalkWorkLoop = nullptr;
     bool _skywalkQueuesAttached = false;
     bool _connectedScanActive = false;
+    bool _scanAway = false; // WLAN gate. Changes also hold _txLock for Skywalk producers.
+    uint8_t _savedTxPause = 0;
+    uint32_t _awayLimitMS = 0;
+    uint32_t _realtimeMode = 0;
+    RtwPassiveScan::Visits _scanVisits;
+    IOReturn visitScanChannel(uint8_t channel);
+    bool restoreScanHome();
+    void cancelConnectedScan();
     RtwPassiveScan::Plan _connectedScanPlan = {};
 
     uint8_t _currentTunedChannel = 1;
+    RtwTxPower::Efuse _powerTable = {};
+    RtwTxPowerState _txPower;
+    bool prepareTxPower(uint8_t channel, RtwStationPolicy::Width width = {}, uint16_t region = 0);
+    uint16_t localCountry() const {
+        const auto country = static_cast<uint16_t>(__atomic_load_n(&_countryCode, __ATOMIC_ACQUIRE));
+        return country ? country : _boardCountry;
+    }
     uint32_t _totalRxPackets = 0;
     bool _nativeLinkUp = false;
     bool _nativePeerActive = false;
@@ -235,8 +266,8 @@ private:
     void setSkywalkQueuesEnabled(bool enable);
     void detachSkywalkQueuesFromWorkLoop();
     bool activateHardwareAssociation(const uint8_t bssid[6], uint16_t aid, uint8_t channel,
-                                     bool ht, uint8_t mcs0, uint8_t mcs1, bool sgi20,
-                                     uint8_t ampduParams,
+                                     bool ht, uint8_t mcs0, uint8_t mcs1, bool shortGI,
+                                     uint8_t ampduParams, RtwStationPolicy::Width width, uint32_t vhtMask,
                                      const RtwWmmParameters &wmm);
     void deactivateHardwareAssociation();
     bool submitBlockAckAction(const uint8_t (&frame)[RtwBlockAck::ActionBytes]);
@@ -268,6 +299,14 @@ public:
     IOReturn requestWCLLeaveNetwork(RTL8822CSkywalkInterface *iface, const void *data);
     void teardownNativeLinkAndPeer(uint32_t reason);
     uint8_t getActiveChannel() const;
+    uint32_t channelFlags(uint8_t ch) const;
+    bool txRate(RtwTxRate &out) const {
+        return __atomic_load_n(&_dataPathActive,__ATOMIC_ACQUIRE) &&
+            out.decode(__atomic_load_n(&_reportedRate,__ATOMIC_ACQUIRE));
+    }
+    void setScanAwayLimit(uint32_t limit) { __atomic_store_n(&_awayLimitMS, limit, __ATOMIC_RELEASE); }
+    void setRealtimeMode(bool on) { __atomic_store_n(&_realtimeMode, on ? 1U : 0U, __ATOMIC_RELEASE); }
+    uint16_t stationCountry() const { return localCountry(); }
     bool isStationConnected() const;
     const uint8_t *getMacAddress() const { return _macAddress; }
     IOReturn requestStationMacAddress(RTL8822CSkywalkInterface *, const ether_addr &);

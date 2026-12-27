@@ -95,6 +95,6 @@ absence of those deep fields is expected, not a reporting failure. Its bounded
 startup properties are written only during initialization and do not affect the
 packet path.
 
-The v0.1.0 Ethernet Debug archive includes the matching Debug `rtl8822cctl`, so
+The v0.1.1 Ethernet Debug archive includes the matching Debug `rtl8822cctl`, so
 `rtl8822cctl availability` and `rtl8822cctl report` can be run without building
 the utility locally.

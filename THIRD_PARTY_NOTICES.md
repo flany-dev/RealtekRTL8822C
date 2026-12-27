@@ -3,6 +3,13 @@
 This file records the provenance and redistribution status of code and binary
 components used by RealtekRTL8822C.
 
+## Skywalk regulatory data
+
+The Skywalk channel and power tables include data from wireless-regdb
+revision `da89bb8dac619847fb8dad91e1d4a5306a07b066` under the ISC license.
+The Skywalk bundles include the [license](skywalk/licenses/wireless-regdb)
+and [component notices](skywalk/THIRD_PARTY_NOTICES.md).
+
 ## Linux rtw88
 
 - Upstream project: Linux rtw88 wireless driver

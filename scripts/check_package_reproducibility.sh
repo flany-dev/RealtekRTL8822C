@@ -57,9 +57,11 @@ for entry in \
     "$root/docs/MENU_APP.md" \
     "$root/docs/HARDWARE_ACCEPTANCE.md" \
     "$root/skywalk/RELEASE_NOTES.md" \
+    "$root/skywalk/licenses/wireless-regdb" \
     "$root/skywalk/THIRD_PARTY_NOTICES.md" \
     "$root/skywalk/docs/BUILD.md" \
     "$root/skywalk/docs/DIAGNOSTICS.md" \
+    "$root/skywalk/docs/INTEGRATION_AUDIT.md" \
     "$root/skywalk/docs/WLAN_ABI.md" \
     "$root/firmware/README.md" \
     "$root/firmware/LICENCE.rtlwifi_firmware.txt"; do
@@ -106,5 +108,24 @@ if unzip -Z1 "$menu_app_archive" | grep -Evq '^RealtekRTL8822CMenu\.app(/|$)'; t
     echo "Menu app archive contains an unexpected top-level entry" >&2
     exit 1
 fi
+# CI uploads these four ZIPs. Inspect the file payloads as well as names,
+# including DWARF paths inside the symbol bundle.
+python3 -B - "$archive" "$debug_kext_archive" "$release_kext_archive" "$menu_app_archive" <<'CHECK'
+import sys
+import zipfile
+from pathlib import PurePosixPath
+
+for name in sys.argv[1:]:
+    with zipfile.ZipFile(name) as archive:
+        for entry in archive.infolist():
+            path = PurePosixPath(entry.filename)
+            if (path.suffix.lower() in {'.py', '.sh', '.log', '.ips', '.kc', '.panic', '.pyc', '.jsonl'}
+                    or any(part.startswith('.') or part in {'internal', '__pycache__', 'scripts', 'AGENTS.md'}
+                           for part in path.parts)):
+                raise SystemExit(f'unexpected private package entry in {name}: {path}')
+            data = archive.read(entry)
+            if any(prefix in data for prefix in (b'/Users/', b'/Volumes/', b'/var/folders/')):
+                raise SystemExit(f'local path in {name}: {path}')
+CHECK
 unzip -tq "$archive" >/dev/null
 echo "Release package reproducibility check passed"

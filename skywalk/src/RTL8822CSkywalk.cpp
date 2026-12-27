@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// RTL8822C CAM programming derived from rtw88 sec.c, copyright (c) 2018-2019 Realtek Corporation.
 #include "RtwFaultReporter.hpp"
 #include "RTL8822CSkywalk.hpp"
 #include "RTL8822CSkywalkInterface.hpp"
@@ -30,6 +32,7 @@
 #include "RtwWlanTypes.hpp"
 #include <IOKit/network/IONetworkMedium.h>
 #include <kern/clock.h>
+#include <libkern/crypto/rand.h>
 #include <mach/mach_time.h>
 #include "RtwBootTarget.h"
 #include "RtwTargetABI.h"
@@ -163,6 +166,58 @@ static RtwRxCCKCalibration readRxCCKCalibration(IOVirtualAddress base) {
     *reinterpret_cast<volatile uint32_t *>(base + offset) = val;
 }
 
+struct DataTxIO {
+    IOVirtualAddress base;
+    IODMACommand *payloadDMA, *ringDMA;
+    bool syncPayload() { return payloadDMA->synchronize(kIODirectionOut) == kIOReturnSuccess; }
+    bool syncRing() { return ringDMA->synchronize(kIODirectionOut) == kIOReturnSuccess; }
+    void publishWrite(uint16_t index) {
+        OSSynchronizeIO();
+        mmioWrite16(base, 0x03A8, index);
+        OSSynchronizeIO();
+    }
+    uint32_t readIndices() { return mmioRead32(base, 0x03a8); }
+};
+
+// rtw88 sec.c, default-key search. Invalidate before changing any live
+// entry, write word zero last, and bound each device polling operation.
+bool writeCamWord(IOVirtualAddress base, unsigned word, uint32_t value) {
+    mmioWrite32(base, 0x0674, value);
+    mmioWrite32(base, 0x0670, (1U << 31) | (1U << 16) | word);
+    OSSynchronizeIO();
+    for (unsigned retry = 0; retry < 100; ++retry) {
+        if (!(mmioRead32(base, 0x0670) & (1U << 31))) return true;
+        IODelay(1);
+    }
+    return false;
+}
+
+bool eraseCam(IOVirtualAddress base, unsigned slot) {
+    if (slot >= 32 || !writeCamWord(base, slot * 8, 0)) return false;
+    for (unsigned i = 2; i <= 5; ++i)
+        if (!writeCamWord(base, slot * 8 + i, 0)) return false;
+    return true;
+}
+
+bool clearStationKeys(IOVirtualAddress base) {
+    // A timeout on one group slot must not skip the pairwise key.
+    bool cleared = true;
+    for (unsigned slot = 0; slot <= 4; ++slot)
+        if (!eraseCam(base, slot)) cleared = false;
+    return cleared;
+}
+
+bool prepareSecurity(IOVirtualAddress base) {
+    const auto cr = mmioRead16(base, 0x0100), cfg = mmioRead16(base, 0x0680);
+    if (cr == UINT16_MAX || cfg == UINT16_MAX) return false;
+    mmioWrite16(base, 0x0100, cr | (1U << 9));
+    mmioWrite16(base, 0x0680, cfg | 0xcfU);
+    for (unsigned slot = 0; slot < 32; ++slot)
+        if (!writeCamWord(base, slot * 8, 0)) return false;
+    const auto active = mmioRead16(base, 0x0100), mode = mmioRead16(base, 0x0680);
+    return active != UINT16_MAX && mode != UINT16_MAX && (active & (1U << 9)) && (mode & 0xcfU) == 0xcfU;
+}
+
 bool parsePowerSeq(IOVirtualAddress base, const struct rtw_pwr_seq_cmd *cmd_seq) {
     const struct rtw_pwr_seq_cmd *cmd = cmd_seq;
     while (cmd->cmd != RTW_PWR_CMD_END) {
@@ -205,6 +260,7 @@ bool parsePowerSeq(IOVirtualAddress base, const struct rtw_pwr_seq_cmd *cmd_seq)
 }
 
 struct EfuseData {
+    RtwTxPower::Efuse power;
     uint8_t macAddr[6];
     uint16_t country;
     uint8_t rfeOption;
@@ -304,8 +360,14 @@ bool readEfuse(IOVirtualAddress base, EfuseData &efuseData) {
 
     // 5. Extract Unicast MAC address and trims
     memcpy(efuseData.macAddr, &log_map[0x120], 6);
+    static_assert(sizeof(efuseData.power.path[0]) == 22 && sizeof(efuseData.power.low[0]) == 13,
+                  "logical EFUSE power prefixes");
+    for (unsigned i=0; i<2; ++i) {
+        memcpy(&efuseData.power.low[i],log_map+0x10+i*0x2a,sizeof(efuseData.power.low[i]));
+        memcpy(&efuseData.power.path[i],log_map+0x22+i*0x2a,sizeof(efuseData.power.path[i]));
+    }
     efuseData.rfeOption = log_map[0xCA];
-    efuseData.country = RtwStationPolicy::code(log_map[0xcb], log_map[0xcc]);
+    efuseData.country = RtwStationPolicy::normalize(log_map[0xcb], log_map[0xcc]);
     efuseData.crystalCap = log_map[0xB9] & 0x7F;
     efuseData.thermA = phy_map[0x1EF];
     efuseData.thermB = phy_map[0x1B0];
@@ -1366,7 +1428,7 @@ RtwMgmtTx::Result transmitMgmtFrame(IOVirtualAddress base,
 bool setChannelHw(IOVirtualAddress base, uint32_t channel, uint32_t flags,
                   uint8_t bandwidth, uint8_t primaryChannelIndex,
                   RtwChannel20Readback *diagnostic = nullptr) {
-    if (!RtwStationPolicy::allows(channel)) return false;
+    if (!bandwidth && !RtwStationPolicy::allows(channel)) return false;
     RtwChannel20 config;
     RtwChannel20Readback readback;
     readback.channel = channel;
@@ -1405,39 +1467,30 @@ bool setChannelHw(IOVirtualAddress base, uint32_t channel, uint32_t flags,
         write32Mask(base, 0x1aac, 0xFFFFFFFF, 0x00122344);
         write32Mask(base, 0x1ab0, 0xFFFFFFFF, 0x0fffffff);
 
-        write32Mask(base, 0x0810, 0x00003ff0, 0x19b); // DFIRBW
-        write32Mask(base, 0x09b0, 0x0000ffff, 0); // TXBWCTL 20 MHz
-        write32Mask(base, 0x09b4, 0x00000700, 0x07); // TXCLK
-        write32Mask(base, 0x09b4, 0x00700000, 0x06);
-        write32Mask(base, 0x1abc, (1U << 30), 0);
-        write32Mask(base, 0x088c, 0x0000f000, 1);
-        write32Mask(base, 0x0cbc, (1U << 21), 0);
-
-        // MAC setup
-        mmioWrite8(base, 0x0483, 0); // DATA_SC
-        mmioWrite32(base, 0x0668, mmioRead32(base, 0x0668) & ~((1U << 7) | (1U << 8)));
-        write32Mask(base, 0x0024, 0x00300000, 0); // MAC clock 80 MHz
-        mmioWrite8(base, 0x055c, 80);
-        mmioWrite8(base, 0x0638, 80);
-    } else { // 5 GHz + 20 MHz BB setup
-        write32Mask(base, 0x0810, 0x00003ff0, 0x19b);
-        write32Mask(base, 0x09b0, 0x0000000f, 0);
-        write32Mask(base, 0x09b0, 0x0000ffc0, 0);
-        write32Mask(base, 0x09b4, 0x00000700, 0x07);
-        write32Mask(base, 0x09b4, 0x00700000, 0x06);
-        write32Mask(base, 0x1abc, (1U << 30), 0);
-        write32Mask(base, 0x088c, 0x0000f000, 1);
-        write32Mask(base, 0x0cbc, (1U << 21), 0);
-
-        mmioWrite8(base, 0x0483, 0); // DATA_SC
-        mmioWrite32(base, 0x0668, mmioRead32(base, 0x0668) & ~((1U << 7) | (1U << 8)));
-        write32Mask(base, 0x0024, 0x00300000, 0);
-        mmioWrite8(base, 0x055c, 80);
-        mmioWrite8(base, 0x0638, 80);
     }
+    const RtwStationPolicy::Width width{uint8_t(channel),bandwidth,primaryChannelIndex};
+    // rtw8822c_set_channel_bb, then rtw_set_channel_mac. Clear stale
+    // sideband and width selectors on every return to the primary.
+    if (!bandwidth) {
+        write32Mask(base,0x0810,0x3ff0,0x19b);
+        write32Mask(base,0x09b4,0x700,7);
+        write32Mask(base,0x09b4,0x700000,6);
+    }
+    write32Mask(base,0x1a00,1U<<4,bandwidth == 1 && primaryChannelIndex == 1);
+    write32Mask(base,0x09b0,0x0f,5U*bandwidth);
+    write32Mask(base,0x09b0,0xc0,0);
+    write32Mask(base,0x09b0,0xff00,primaryChannelIndex*17U);
+    write32Mask(base,0x1abc,1U<<30,bandwidth == 1);
+    write32Mask(base,0x088c,0xf000,bandwidth == 2 ? 6 : 1);
+    write32Mask(base,0x0cbc,1U<<21,bandwidth != 0);
+    mmioWrite8(base,0x0483,width.dataSC());
+    write32Mask(base,0x0668,0x180,bandwidth);
+    write32Mask(base,0x0024,0x00300000,0);
+    mmioWrite8(base,0x055c,80);
+    mmioWrite8(base,0x0638,80);
 
     // Program synthesizer frequency and latch analog receiver parameters
-    programChannelRf(base, config.rfValue(orig_a), config.rfValue(orig_b), 0x18);
+    programChannelRf(base, config.rfValue(orig_a), config.rfValue(orig_b), 0x18-8*bandwidth);
 
     // Max-coverage RX IGI (0x1c, matching rtw88 DIG_CVRG_MIN) + rtw8822c_toggle_igi()
     constexpr uint32_t kRtwRxIgi = 0x1c;
@@ -1448,6 +1501,10 @@ bool setChannelHw(IOVirtualAddress base, uint32_t channel, uint32_t flags,
 
     OSSynchronizeIO();
     readback.mismatch = 0;
+    if (mmioRead8(base,0x0483) != width.dataSC() ||
+        (mmioRead32(base,0x0668) & 0x180) != (uint32_t(bandwidth)<<7) ||
+        (mmioRead32(base,0x09b0) & 0xffcf) != (primaryChannelIndex*0x1100U + 5U*bandwidth))
+        readback.mismatch |= 1U << 16;
     for (unsigned path = 0; path < 2; ++path) {
         readback.rf[path] = readRfMask(base, static_cast<uint8_t>(path), 0x18, 0xfffff);
         if (!config.matchesRF(readback.rf[path])) readback.mismatch |= 1U << path;
@@ -1630,6 +1687,7 @@ void RTL8822CSkywalk::free(void) {
     }
     delete _rxScanStorage;
     _rxScanStorage = nullptr;
+    _wpa.clear();
     delete _joinStorage;
     _joinStorage = nullptr;
     delete _rxDataBatch;
@@ -2226,13 +2284,19 @@ bool RTL8822CSkywalk::startHardware() {
     maskAndAckInterrupts(base, nullptr, nullptr, nullptr, nullptr);
     EfuseData efuse = {};
     if (!readEfuse(base, efuse) || efuse.rfeOption != 1 || !RtwStationMac::valid(efuse.macAddr)) return false;
+    _powerTable = efuse.power;
+    _txPower = {};
     // Keep the station address already published to BSD across hardware resets.
     if (!_hasStationAddress) {
-        if (RtwStationPolicy::knownCountry(efuse.country)) _boardCountry = efuse.country;
+        _boardCountry = RtwStationPolicy::fallbackCountry(RTW_STATION_REGION,efuse.country);
         memcpy(_macAddress, efuse.macAddr, sizeof(_macAddress));
         _hasStationAddress = true;
     }
 #if RTW_SKYWALK_DEBUG
+    setProperty("RTL8822C.Debug.Country.Fallback",_boardCountry,32);
+    setProperty("RTL8822C.Debug.Country.FallbackSource", RTW_STATION_REGION ? "build" :
+        RtwStationPolicy::knownCountry(efuse.country) ? "efuse" : "default");
+    setProperty("RTL8822C.Debug.Country.Applied",localCountry(),32);
     _provider->setProperty("RTL8822C.Debug.Hardware.Stage", "reset-dma");
 #endif
     if (!resetStationDMA()) return false;
@@ -2569,7 +2633,9 @@ IOReturn RTL8822CSkywalk::getCARD_CAPABILITIES(IO80211SkywalkInterface *iface, a
     if (!data) return kIOReturnBadArgument;
     bzero(data, sizeof(*data));
     data->version = 1;
-    // No legacy crypto, WPA or RSN capability until its transport exists.
+    data->capabilities[0] |= 1U << 3; // AES-CCM
+    data->capabilities[1] |= (1U << 6) | (1U << 1); // WPA2, short slot
+    data->capabilities[2] |= (1U << 1) | (1U << 2) | (1U << 3); // WME, SGI40, SGI20
     // 24G720 Apple80211Scan tests returned byte 5, bit 0x40 before waiting.
     data->capabilities[5] |= 0x40;
 #if RTW_SKYWALK_DEBUG
@@ -2696,6 +2762,8 @@ void RTL8822CSkywalk::quiesceRadio() {
     // Called on the same gated queue as scan, management RX and power. Close
     // admission before native notifications, which may synchronously reenter.
     if (!__atomic_exchange_n(&_radioPowerOn, 0U, __ATOMIC_ACQ_REL)) return;
+    _scanVisits = {};
+    restoreScanHome();
 #if RTW_SKYWALK_DEBUG
     setProperty("RTL8822C.Debug.Rx.Service.EntryOpen", false);
     setProperty("RTL8822C.Debug.Interrupts.MsiDelivering", false);
@@ -2726,7 +2794,7 @@ void RTL8822CSkywalk::quiesceRadio() {
     memcpy(lastBssid, _nativePeerBssid, sizeof(lastBssid));
     const bool abortJoin = _joinStorage && _joinStorage->transaction.active() && !hadLink;
     if (_joinStorage) _joinStorage->stop();
-    if (hadLink) teardownNativeLinkAndPeer(0);
+    if (hadLink || _wpa.active() || _linkedRxFilter) teardownNativeLinkAndPeer(0);
     else setSkywalkQueuesEnabled(false);
     // Wait only for the DMA copy. The completion queue and packet pool live
     // until free(), and late host completions cannot poison the next epoch.
@@ -2799,6 +2867,8 @@ IOReturn RTL8822CSkywalk::reconcilePower() {
     return _cleanPowerDown ? kIOReturnSuccess : kIOReturnIOError;
 }
 
+static constexpr uint32_t kEdcaRegister[] = {0x0508, 0x050c, 0x0504, 0x0500}; // BE/BK/VI/VO
+
 IOReturn RTL8822CSkywalk::getCOUNTRY_CODE(IO80211SkywalkInterface *iface, apple80211_country_code_data *data) {
     (void)iface;
     if (!data) return kIOReturnBadArgument;
@@ -2814,13 +2884,79 @@ IOReturn RTL8822CSkywalk::getCOUNTRY_CODE(IO80211SkywalkInterface *iface, apple8
 IOReturn RTL8822CSkywalk::setCOUNTRY_CODE(IO80211SkywalkInterface *iface, apple80211_country_code_data *data) {
     (void)iface;
     if (!data) return kIOReturnBadArgument;
-    const auto value = RtwStationPolicy::code(data->cc[0], data->cc[1]);
-    if (!RtwStationPolicy::knownCountry(value)) return kIOReturnUnsupported;
-    const char country[] = {static_cast<char>(data->cc[0]), static_cast<char>(data->cc[1]), 0};
-    __atomic_store_n(&_countryCode, uint32_t(value), __ATOMIC_RELEASE);
-    setProperty("IO80211CountryCode", country);
-    if (_mySkywalkIf) _mySkywalkIf->setProperty("IO80211CountryCode", country);
+    using namespace RtwStationPolicy;
+    const uint16_t request = normalize(data->cc[0],data->cc[1]);
+    // A null request releases the override. Explicit worldwide operation
+    // remains restrictive even when the board has a country programmed.
+    const auto value = request ? request : _boardCountry;
+#if RTW_SKYWALK_DEBUG
+    setProperty("RTL8822C.Debug.Country.Requested",request,32);
+#endif
+    if (!profile(value)) return kIOReturnUnsupported;
+    bool changed = false;
+    {
+        RtwRxTryLock guard(_rxLock);
+        if (!guard.acquired()) return kIOReturnBusy;
+        changed = value != localCountry();
+        if (changed && _joinStorage && _joinStorage->transaction.ownsRadio()) {
+            // Keep the current link only if the entire operating block and
+            // power profile are valid. WCL may issue SET without a leave.
+            if (!_joinStorage->transaction.connected() || !_linkedRxFilter || !_mmioBase || _scanAway ||
+                !_mgmtTx.observe(mmioRead32(_mmioBase,0x03b0)) ||
+                _mgmtTx.pending()) return kIOReturnBusy;
+            RtwRxTryLock tx(_txLock);
+            if (!tx.acquired() || _txCompletionFault || !_dataTx.observe(mmioRead32(_mmioBase,0x03a8)) ||
+                _dataTx.pending() || _dataTx.staged()) return kIOReturnBusy;
+            if (!_dataWidth.allowed(_dataChannel,value)) {
+                __atomic_store_n(&_dataPathActive,0U,__ATOMIC_RELEASE);
+                uint64_t ns = 0;
+                absolutetime_to_nanoseconds(mach_absolute_time(),&ns);
+                _joinStorage->transaction.revokeChannel(ns/1000000);
+            } else if (!prepareTxPower(_dataChannel,_dataWidth,value)) {
+                if (!prepareTxPower(_dataChannel,_dataWidth)) {
+                    _txCompletionFault = true;
+                    _joinStorage->transaction.invalidateTransmitProfile();
+                    __atomic_store_n(&_dataPathActive,0U,__ATOMIC_RELEASE);
+                    uint64_t ns = 0;
+                    absolutetime_to_nanoseconds(mach_absolute_time(),&ns);
+                    _joinStorage->transaction.revokeChannel(ns/1000000);
+                }
+                return kIOReturnIOError;
+            } else if (_wmmApplied) {
+                for (unsigned i=0; i<4; ++i)
+                    mmioWrite32(_mmioBase,kEdcaRegister[i],RtwWmmParameters::regional(
+                        _peerEdca[i],i,etsiWmm(_dataChannel,value)));
+                OSSynchronizeIO();
+            }
+        }
+        __atomic_store_n(&_countryCode,uint32_t(request),__ATOMIC_RELEASE);
+    }
+#if RTW_SKYWALK_DEBUG
+    setProperty("RTL8822C.Debug.Country.System",request,32);
+    setProperty("RTL8822C.Debug.Country.Applied",value,32);
+#endif
+    // Defer the reentrant WCL reload until the country setter returns.
+    if (changed) __atomic_store_n(&_countryNotice,1U,__ATOMIC_RELEASE);
     return kIOReturnSuccess;
+}
+
+void RTL8822CSkywalk::deliverCountryNotice() {
+    if (!_childStarted || !_mySkywalkIf || !_myWorkQueue || !_myWorkQueue->inGate() ||
+        !__atomic_load_n(&_countryNotice,__ATOMIC_ACQUIRE)) return;
+    WCLScanRoute24G720 route;
+    if (!resolveWCLScanRoute(_mySkywalkIf,_myWorkQueue,route)) return;
+    if (!__atomic_exchange_n(&_countryNotice,0U,__ATOMIC_ACQ_REL)) return;
+    CommonGlueMessage24G720 event = {};
+    event.code = kWCLDriverCountryChanged;
+    const auto result = CommonGlue_sendMessage(route.glue,event);
+#if RTW_SKYWALK_DEBUG
+    setProperty("RTL8822C.Debug.Country.ReloadHandled",result == kIOReturnSuccess && event.handled == 1);
+#else
+    (void)result;
+#endif
+    // IO80211InfraInterface refreshes its privacy-filtered property here.
+    if (_childStarted && _mySkywalkIf && !__atomic_load_n(&_stopping,__ATOMIC_ACQUIRE))
+        _mySkywalkIf->postMessage(APPLE80211_M_COUNTRY_CODE_CHANGED,nullptr,0,true);
 }
 
 uint32_t RTL8822CSkywalk::getDiscoveredBSSCount() const {
@@ -2866,8 +3002,25 @@ void RTL8822CSkywalk::captureRxScanResult(const uint8_t *slot, uint32_t index, b
         cache.recordStatus(status);
         firstStatus = cache.stats().status[static_cast<size_t>(status)] == 1;
 #endif
-        if (status == RtwRxScanStatus::Accepted && RtwStationPolicy::allows(candidate.metadata.channel))
+        if (status == RtwRxScanStatus::Accepted && RtwStationPolicy::visible(candidate.metadata.channel,localCountry()))
             cache.insert(candidate, nowNs / 1000000, inspection.signal);
+    }
+    if (status == RtwRxScanStatus::Accepted && _joinStorage &&
+        _joinStorage->transaction.waitingForBeacon()) {
+        auto &s = *_joinStorage;
+        const auto &old = s.transaction.plan();
+        if (candidate.metadata.channel == old.channel && !memcmp(candidate.metadata.bssid, old.bssid, 6) &&
+            RtwJoinPolicy::prepare(s.refreshRequest, 0, candidate, s.plan) == RtwJoinResult::Ready &&
+            RtwJoinPolicy::constrain(s.plan,_powerTable,localCountry(),candidate.ies,candidate.metadata.ie_len) &&
+            s.plan.apLimit == old.apLimit &&
+            s.plan.apRsnLength == old.apRsnLength &&
+            !memcmp(candidate.ies + s.plan.apRsnOffset, s.candidate.ies + old.apRsnOffset, old.apRsnLength) &&
+            s.transaction.confirmBeacon(s.plan)) {
+            s.candidate = candidate;
+#if RTW_SKYWALK_DEBUG
+            setProperty("RTL8822C.Debug.Join.Admission.BeaconConfirmed", true);
+#endif
+        }
     }
 #if RTW_SKYWALK_DEBUG
     // One representative per validation outcome, no per-packet OSData allocation.
@@ -2919,7 +3072,7 @@ bool RTL8822CSkywalk::initializeScanCompletion() {
     setProperty("RTL8822C.Debug.Scan.Completion.NativeCacheWritesEnabled", false);
     setProperty("RTL8822C.Debug.Scan.Completion.NativeConfigWritesEnabled", false);
     setProperty("RTL8822C.Debug.Scan.Ingress.NativeResultIngressEnabled", true);
-    setProperty("RTL8822C.Debug.Scan.Cache.ResultSource", "request-window-rx-cache");
+    setProperty("RTL8822C.Debug.Scan.Cache.ResultSource", "bounded-rx-cache");
 #endif
     return true;
 }
@@ -3119,24 +3272,94 @@ void RTL8822CSkywalk::detachSkywalkQueuesFromWorkLoop() {
     OSSafeReleaseNULL(_skywalkWorkLoop);
 }
 
-static constexpr uint32_t kEdcaRegister[] = {0x0508, 0x050c, 0x0504, 0x0500}; // BE/BK/VI/VO
+bool RTL8822CSkywalk::SecurityIO::nonce(uint8_t *out) { return random_buf(out,32) == 0; }
+
+bool RTL8822CSkywalk::SecurityIO::erase(uint8_t slot) { return eraseCam(driver->_mmioBase, slot); }
+
+bool RTL8822CSkywalk::SecurityIO::install(uint8_t slot, const uint8_t *key) {
+    if (slot > 4 || !key || !driver->radioReady()) return false;
+    const bool group = slot < 4;
+    const auto base = driver->_mmioBase;
+    const uint32_t word = slot * 8U;
+    const auto *mac = driver->_dataBssid;
+    if (!writeCamWord(base, word, 0)) return false;
+    for (int i = 7; i >= 0; --i) {
+        uint32_t value = 0;
+        if (i == 0) {
+            value = (1U << 15) | (4U << 2) | (group ? (0xffff0040U | slot) :
+                    (uint32_t(RtwJoinRequest::u16(mac)) << 16));
+        } else if (i == 1) value = group ? UINT32_MAX : RtwJoinRequest::u32(mac + 2);
+        else if (i <= 5) value = RtwJoinRequest::u32(key + (i - 2) * 4);
+        if (!writeCamWord(base, word + static_cast<unsigned>(i), value)) return false;
+    }
+    return true;
+}
+
+// EAPOL is generated internally and bypasses the closed ordinary packet port.
+// Serialize the shared PN and BEQ doorbell with ordinary submissions.
+bool RTL8822CSkywalk::SecurityIO::send(const uint8_t *eapol, size_t length, bool protect) {
+    if (!driver->radioReady() || length > 356 || !driver->_linkedRxFilter) return false;
+    auto &d = *driver;
+    uint8_t eth[14+356], wifi[26+8+8+356];
+    memcpy(eth, d._dataBssid, 6);
+    memcpy(eth+6, d._macAddress, 6);
+    eth[12] = 0x88; eth[13] = 0x8e;
+    memcpy(eth+14, eapol, length);
+    IOLockLock(d._txLock);
+    DataTxIO io{d._mmioBase, d._beqPayloadDma, d._beqDma};
+    const RtwDataTxRing::Buffers bufs{
+        static_cast<uint8_t *>(d._beqDesc->getBytesNoCopy()), size_t(d._beqDesc->getLength()),
+        static_cast<uint8_t *>(d._beqPayloadDesc->getBytesNoCopy()), size_t(d._beqPayloadDesc->getLength()),
+        d._beqPayloadPhys};
+    size_t bytes = 0;
+    const uint16_t sequence = d._dataTxSeq.next(false);
+    const bool sent = !d._scanAway && d._protectedTx && !d._txCompletionFault &&
+        RtwDataFrame::encapsulate8023ToOpen80211(eth, length+14, d._dataBssid, d._macAddress,
+                                                 sequence, wifi, sizeof(wifi), bytes) &&
+        (!protect || (d._wpa.authorized() && RtwDataFrame::protect(wifi,bytes,sizeof(wifi),d._txPn))) &&
+        d._dataTx.submit(bufs,wifi,bytes,d._dataChannel > 14,sequence,io,d._dataRateId,4) ==
+            RtwDataTxRing::Result::Submitted;
+    if (sent) d._dataTxSeq.commit(false,1);
+    IOLockUnlock(d._txLock);
+    RtwWpaCrypto::secureZero(eth,sizeof(eth));
+    RtwWpaCrypto::secureZero(wifi,sizeof(wifi));
+    return sent;
+}
+
+void RTL8822CSkywalk::recordSecurity() {
+#if RTW_SKYWALK_DEBUG
+    setProperty("RTL8822C.Debug.Security.State", static_cast<uint32_t>(_wpa.state()), 32);
+    setProperty("RTL8822C.Debug.Security.MicFailures", _wpa.micFailures, 32);
+    setProperty("RTL8822C.Debug.Security.ReplayDrops", _wpa.replays, 32);
+    setProperty("RTL8822C.Debug.Security.GroupUpdates", _wpa.groupUpdates, 32);
+#endif
+}
 
 bool RTL8822CSkywalk::activateHardwareAssociation(
     const uint8_t bssid[6], uint16_t aid, uint8_t channel,
-    bool ht, uint8_t mcs0, uint8_t mcs1, bool sgi20, uint8_t ampduParams,
+    bool ht, uint8_t mcs0, uint8_t mcs1, bool shortGI, uint8_t ampduParams, RtwStationPolicy::Width width, uint32_t vhtMask,
     const RtwWmmParameters &wmm) {
-    if (!bssid || !_rxLock || !_txLock || !radioReady() || !RtwStationPolicy::allows(channel)) return false;
+    if (!bssid || !_rxLock || !_txLock || !radioReady() || !RtwStationPolicy::allows(channel) ||
+        !_joinStorage || (_joinStorage->transaction.plan().security == RtwJoinPlan::Security::WPA2PSK) != _wpa.active())
+        return false;
     const bool band5 = channel > 13;
     uint32_t raW0 = 0, raW1 = 0, mediaW0 = 0, mediaW1 = 0;
     uint8_t rateId = 0;
-    RtwH2CMailboxPayloads::buildRaInfo(0, band5, ht, mcs0, mcs1, sgi20, raW0, raW1, rateId);
+    const uint8_t initialRate = RtwH2CMailboxPayloads::operationalRate(band5,ht,mcs0,mcs1,shortGI,
+        vhtMask,width.bw,raW0,raW1,rateId);
     RtwH2CMailboxPayloads::buildMediaStatus(0, true, mediaW0, mediaW1);
     const bool useHt = ht && (mcs0 != 0);
-    const uint8_t initialRate = RtwH2CMailboxPayloads::initialDataRate(useHt, mcs0, mcs1);
 
     bool hwReady = false, raSent = false, mediaSent = false, beqReady = false;
     IOLockLock(_rxLock);
     if (_rxEntryOpen && _mmioBase && !_linkedRxFilter) {
+        if (!width.allowed(channel,localCountry()) ||
+            (width.bw && !setChannelHw(_mmioBase,width.center,band5,width.bw,width.index)) ||
+            !prepareTxPower(channel,width)) {
+            _joinStorage->transaction.invalidateTransmitProfile();
+            IOLockUnlock(_rxLock);
+            return false;
+        }
         _scanRcr = mmioRead32(_mmioBase, 0x0608);
         if (_scanRcr == UINT32_MAX) {
             IOLockUnlock(_rxLock);
@@ -3163,7 +3386,9 @@ bool RTL8822CSkywalk::activateHardwareAssociation(
                 mmioWrite8(_mmioBase, 0x051b, wmm.slotUS);
                 for (size_t i = 0; i < 4; ++i) {
                     _previousEdca[i] = mmioRead32(_mmioBase, kEdcaRegister[i]);
-                    mmioWrite32(_mmioBase, kEdcaRegister[i], wmm.ac[i]);
+                    _peerEdca[i] = wmm.ac[i];
+                    mmioWrite32(_mmioBase, kEdcaRegister[i], RtwWmmParameters::regional(wmm.ac[i],
+                                unsigned(i),RtwStationPolicy::etsiWmm(channel,localCountry())));
                 }
                 _wmmApplied = true;
             }
@@ -3180,21 +3405,30 @@ bool RTL8822CSkywalk::activateHardwareAssociation(
         if (beqReady) {
             memcpy(_dataBssid, bssid, 6);
             _dataChannel = channel;
-            _dataTxSeq = 0;
+            _dataWidth = width;
+            __atomic_store_n(&_reportedRate,0U,__ATOMIC_RELEASE);
+            _dataTxSeq = {};
+            _txPn = 0;
+            _protectedTx = _wpa.active();
             _dataHtNegotiated = useHt;
             _dataRateId = rateId;
             _dataInitialRate = initialRate;
             _txBlockAck.reset(ampduParams);
-            __atomic_store_n(&_dataPathActive, 1U, __ATOMIC_RELEASE);
+            if (!_protectedTx) __atomic_store_n(&_dataPathActive, 1U, __ATOMIC_RELEASE);
         }
         IOLockUnlock(_txLock);
-        if (beqReady) setSkywalkQueuesEnabled(true);
+        if (beqReady && !_wpa.active()) setSkywalkQueuesEnabled(true);
     }
 
 #if RTW_SKYWALK_DEBUG
     setProperty("RTL8822C.Debug.Data.RaSent", raSent);
     setProperty("RTL8822C.Debug.Data.MediaUpSent", mediaSent);
     setProperty("RTL8822C.Debug.Data.HardwareAssociationReady", hwReady && beqReady);
+    setProperty("RTL8822C.Debug.RateControl.VhtNegotiated", vhtMask != 0);
+    setProperty("RTL8822C.Debug.RateControl.WidthMHz",20U << width.bw,32);
+    setProperty("RTL8822C.Debug.RateControl.Center",width.center,32);
+    setProperty("RTL8822C.Debug.RateControl.PrimaryIndex",width.index,32);
+    setProperty("RTL8822C.Debug.RateControl.ShortGI",shortGI);
     setProperty("RTL8822C.Debug.RateControl.HtNegotiated", useHt);
     setProperty("RTL8822C.Debug.RateControl.RateId", static_cast<uint32_t>(rateId), 32);
     setProperty("RTL8822C.Debug.RateControl.RaMask", raW1, 32);
@@ -3205,9 +3439,10 @@ bool RTL8822CSkywalk::activateHardwareAssociation(
 
 // The caller holds the RX resource mutex that owns the management ring.
 bool RTL8822CSkywalk::submitBlockAckAction(const uint8_t (&frame)[RtwBlockAck::ActionBytes]) {
+    if (_scanAway) return false;
     return transmitMgmtFrame(_mmioBase, _mgmtDesc, _mgmtDma, _mgmtPhys,
         _mgmtPayloadDesc, _mgmtPayloadDma, _mgmtPayloadPhys, _mgmtTx,
-        frame, sizeof(frame), false) == RtwMgmtTx::Result::Submitted;
+        frame, sizeof(frame), _dataChannel > 14) == RtwMgmtTx::Result::Submitted;
 }
 
 void RTL8822CSkywalk::serviceBlockAckRequest(uint64_t nowMS) {
@@ -3217,7 +3452,7 @@ void RTL8822CSkywalk::serviceBlockAckRequest(uint64_t nowMS) {
         // Sample the next QoS sequence while holding the same lock as the BEQ producer.
         _txBlockAck.beginAttempt(nowMS);
         uint8_t frame[RtwBlockAck::ActionBytes];
-        RtwBlockAck::buildRequest(frame, _dataBssid, _macAddress, _txBlockAck.token, _dataTxSeq);
+        RtwBlockAck::buildRequest(frame, _dataBssid, _macAddress, _txBlockAck.token, _dataTxSeq.next(true));
         _txBlockAck.pending = submitBlockAckAction(frame);
 #if RTW_SKYWALK_DEBUG
         if (_txBlockAck.pending) ++_baRequests;
@@ -3228,13 +3463,18 @@ void RTL8822CSkywalk::serviceBlockAckRequest(uint64_t nowMS) {
 
 void RTL8822CSkywalk::deactivateHardwareAssociation() {
     __atomic_store_n(&_dataPathActive, 0U, __ATOMIC_RELEASE);
+    cancelConnectedScan();
     setSkywalkQueuesEnabled(false);
     if (_txLock) {
         IOLockLock(_txLock);
         _txWaitingQueues = 0;
         memset(_dataBssid, 0, sizeof(_dataBssid));
         _dataChannel = 0;
+        _dataWidth = {};
+        __atomic_store_n(&_reportedRate,0U,__ATOMIC_RELEASE);
         _dataHtNegotiated = false;
+        _protectedTx = false;
+        _txPn = 0;
         _dataRateId = 6;
         _dataInitialRate = 0x04;
         _txBlockAck.reset();
@@ -3248,6 +3488,18 @@ void RTL8822CSkywalk::deactivateHardwareAssociation() {
         if (_rxDataBatch) {
             _rxDataBatch->blockAckEligible = false;
             _rxDataBatch->reorder.close();
+        }
+        if (_wpa.active()) {
+            if (_cardActive && _mmioBase && !clearStationKeys(_mmioBase)) {
+                if (_joinStorage) _joinStorage->deliveryFault = true;
+            }
+#if RTW_SKYWALK_DEBUG
+            setProperty("RTL8822C.Debug.Security.LastState", static_cast<uint32_t>(_wpa.state()), 32);
+            setProperty("RTL8822C.Debug.Security.LastM2Sent", _wpa.m2Sent, 32);
+            setProperty("RTL8822C.Debug.Security.LastMicFailures", _wpa.micFailures, 32);
+#endif
+            _wpa.clear();
+            recordSecurity();
         }
         if (_cardActive && _mmioBase) {
             uint32_t mediaW0 = 0, mediaW1 = 0;
@@ -3287,7 +3539,7 @@ bool RTL8822CSkywalk::serviceTxBackpressure() {
     if (!_txLock) return false;
     uint32_t wake = 0;
     if (!IOLockTryLock(_txLock)) return true; // The next RX tick retries after the producer leaves.
-    if ((_txWaitingQueues || _dataTx.pending()) && !_txCompletionFault && _mmioBase && _beqDesc &&
+    if (!_scanAway && (_txWaitingQueues || _dataTx.pending()) && !_txCompletionFault && _mmioBase && _beqDesc &&
         _dataTx.observe(mmioRead32(_mmioBase, 0x03A8)) && _dataTx.available()) {
         wake = _txWaitingQueues;
         _txWaitingQueues = 0;
@@ -3322,7 +3574,7 @@ uint32_t RTL8822CSkywalk::handleSkywalkTxSpace(IOSkywalkTxSubmissionQueue *queue
     if (__atomic_load_n(&_dataPathActive, __ATOMIC_RELAXED) && !_txCompletionFault && _mmioBase && _beqDesc) {
         if (_dataTx.observe(mmioRead32(_mmioBase, 0x03A8))) {
             const auto bit = txQueueBit(queue);
-            if (bit) avail = _dataTx.batchSpace();
+            if (bit && !_scanAway) avail = _dataTx.batchSpace();
             if (!avail) _txWaitingQueues |= bit;
         }
     }
@@ -3351,20 +3603,15 @@ uint32_t RTL8822CSkywalk::handleSkywalkTxSubmit(IOSkywalkTxSubmissionQueue *queu
     uint32_t epoch;
     IOLockLock(_txLock);
     epoch = _txEpoch;
+    if (_scanAway) {
+        _txWaitingQueues |= 1U << index;
+        IOLockUnlock(_txLock);
+        return 0;
+    }
     if (__atomic_load_n(&_dataPathActive, __ATOMIC_RELAXED) && !_txCompletionFault &&
         _mmioBase && _beqDesc && _beqDma && _beqPayloadDesc && _beqPayloadDma &&
         _dataTx.observe(mmioRead32(_mmioBase, 0x03a8))) {
-        struct DataTxIO {
-            IOVirtualAddress base;
-            IODMACommand *payloadDMA, *ringDMA;
-            bool syncPayload() { return payloadDMA->synchronize(kIODirectionOut) == kIOReturnSuccess; }
-            bool syncRing() { return ringDMA->synchronize(kIODirectionOut) == kIOReturnSuccess; }
-            void publishWrite(uint16_t index) {
-                OSSynchronizeIO();
-                mmioWrite16(base, 0x03A8, index);
-                OSSynchronizeIO();
-            }
-        } io{_mmioBase, _beqPayloadDma, _beqDma};
+        DataTxIO io{_mmioBase, _beqPayloadDma, _beqDma};
 
         const RtwDataTxRing::Buffers bufs{
             static_cast<uint8_t *>(_beqDesc->getBytesNoCopy()),
@@ -3390,17 +3637,18 @@ uint32_t RTL8822CSkywalk::handleSkywalkTxSubmit(IOSkywalkTxSubmissionQueue *queu
             const auto *storage = static_cast<const uint8_t *>(IOSkywalkPacket_getDataVirtualAddress(pkt));
             const uint32_t length = IOSkywalkPacket_getDataLength(pkt);
             const uint16_t offset = IOSkywalkPacket_getDataOffset(pkt);
-            const uint16_t sn = (_dataTxSeq + staged) & 0x0fffU;
+            const uint16_t sn = _dataTxSeq.next(_dataHtNegotiated,staged);
             size_t wifiLength = 0;
             if (!storage || length > RtwDataFrame::MaxEthernetBytes || offset + length > 2048U ||
                 !RtwDataFrame::encapsulate8023ToOpen80211(storage + offset, length, _dataBssid, _macAddress,
-                                                          sn, wifi, sizeof(wifi), wifiLength, _dataHtNegotiated)) {
+                                                          sn, wifi, sizeof(wifi), wifiLength, _dataHtNegotiated) ||
+                (_protectedTx && !RtwDataFrame::protect(wifi, wifiLength, sizeof(wifi), _txPn))) {
                 ++discarded;
                 discardedBytes += length;
             } else {
-                if (_dataTx.stage(bufs, wifi, wifiLength, false, sn, _dataRateId,
+                if (_dataTx.stage(bufs, wifi, wifiLength, _dataChannel > 14, sn, _dataRateId,
                                   _dataInitialRate, ac, aggregateSubframes,
-                                  _txBlockAck.density) != RtwDataTxRing::Result::Submitted) break;
+                                  _txBlockAck.density, _dataWidth.bw) != RtwDataTxRing::Result::Submitted) break;
                 staged = _dataTx.staged();
                 bytes += length;
             }
@@ -3418,7 +3666,7 @@ uint32_t RTL8822CSkywalk::handleSkywalkTxSubmit(IOSkywalkTxSubmissionQueue *queu
 #if RTW_SKYWALK_DEBUG
         if (aggregateSubframes) _txAmpduEligible += staged;
 #endif
-        _dataTxSeq = (_dataTxSeq + staged) & 0x0fffU;
+        _dataTxSeq.commit(_dataHtNegotiated,staged);
         __atomic_add_fetch(&_dataTxPackets, staged, __ATOMIC_RELAXED);
         __atomic_add_fetch(&_dataTxBytes, bytes, __ATOMIC_RELAXED);
         __atomic_add_fetch(&_dataTxDrops, discarded, __ATOMIC_RELAXED);
@@ -3515,6 +3763,7 @@ void RTL8822CSkywalk::deliverSkywalkRxBatch(size_t frameCount) {
 void RTL8822CSkywalk::recordDataPathState() {
 #if RTW_SKYWALK_DEBUG
     const bool active = __atomic_load_n(&_dataPathActive, __ATOMIC_ACQUIRE) != 0;
+    if (_wpa.active()) recordSecurity();
     setProperty("RTL8822C.Debug.Data.Active", active);
     setProperty("RTL8822C.Debug.Data.TxPackets", __atomic_load_n(&_dataTxPackets, __ATOMIC_RELAXED), 64);
     setProperty("RTL8822C.Debug.Data.TxBytes", __atomic_load_n(&_dataTxBytes, __ATOMIC_RELAXED), 64);
@@ -3530,6 +3779,9 @@ void RTL8822CSkywalk::recordDataPathState() {
     setProperty("RTL8822C.Debug.Data.TxCompletedBytes", __atomic_load_n(&_txCompletedBytes, __ATOMIC_RELAXED), 64);
     setProperty("RTL8822C.Debug.Data.TxQueueRestarts", _txQueueRestarts, 64);
     setProperty("RTL8822C.Debug.Data.RxLegacyFrames", _dataRxLegacyFrames, 64);
+    setProperty("RTL8822C.Debug.Data.RxVhtFrames",_dataRxVhtFrames,64);
+    RtwTxRate rate;
+    setProperty("RTL8822C.Debug.RateControl.ReportMbps",txRate(rate) ? rate.mbps : 0U,32);
     setProperty("RTL8822C.Debug.Data.RxHtFrames", _dataRxHtFrames, 64);
     setProperty("RTL8822C.Debug.BlockAck.RxEstablished", _rxDataBatch && _rxDataBatch->reorder.active());
     setProperty("RTL8822C.Debug.BlockAck.RxAccepted", _rxBaAccepted, 32);
@@ -3593,7 +3845,7 @@ SInt64 RTL8822CSkywalk::getDataTxSpace(uint8_t ac) {
     SInt64 space = 0;
     if (__atomic_load_n(&_dataPathActive, __ATOMIC_RELAXED) && !_txCompletionFault && _mmioBase && _beqDesc) {
         if (_dataTx.observe(mmioRead32(_mmioBase, 0x03A8))) {
-            space = static_cast<SInt64>(_dataTx.available());
+            if (!_scanAway) space = static_cast<SInt64>(_dataTx.available());
         }
     }
     IOLockUnlock(_txLock);
@@ -3636,11 +3888,13 @@ IOReturn RTL8822CSkywalk::handleLinkStateUpdate(RTL8822CSkywalkInterface *iface,
         {
             RtwRxTryLock guard(_rxLock);
             if (!guard.acquired()) return kIOReturnBusy;
-            if (_joinStorage && !_joinStorage->stopped && _joinStorage->transaction.connected()) {
+            if (_joinStorage && !_joinStorage->stopped &&
+                (_joinStorage->transaction.connected() || _joinStorage->transaction.securing())) {
                 uint64_t now = 0, nowNS = 0;
                 clock_get_uptime(&now);
                 absolutetime_to_nanoseconds(now, &nowNS);
-                _joinStorage->transaction.disconnect(nowNS / 1000000);
+                if (_joinStorage->transaction.securing()) _joinStorage->transaction.abort(nowNS / 1000000);
+                else _joinStorage->transaction.disconnect(nowNS / 1000000);
                 __atomic_store_n(&_joinOwnsRadio, 1U, __ATOMIC_RELEASE); // departure owns the radio
                 recordJoinTransaction();
             }
@@ -3713,6 +3967,13 @@ IOReturn RTL8822CSkywalk::requestWCLLeaveNetwork(RTL8822CSkywalkInterface *iface
     return kIOReturnSuccess;
 }
 
+uint32_t RTL8822CSkywalk::channelFlags(uint8_t ch) const {
+    RtwRxTryLock guard(_txLock);
+    if (!guard.acquired() || ch != _dataChannel || !_dataWidth.bw) return rtwChannelFlags20(ch);
+    return (ch > 14 ? 0x10U : 8U) | (_dataWidth.bw == 2 ? 0x400U :
+        (4U | (_dataWidth.index == 2 ? 0x200U : 0U)));
+}
+
 uint8_t RTL8822CSkywalk::getActiveChannel() const {
     const uint8_t ch = __atomic_load_n(&_currentTunedChannel, __ATOMIC_ACQUIRE);
     return radioReady() ? ch : 0;
@@ -3736,6 +3997,23 @@ IOReturn RTL8822CSkywalk::joinActionOnWorkQueue(
         if (result != kIOReturnSuccess) {
             driver->setProperty("RTL8822C.Debug.Join.Request.LastRejectedAttempt", attempt, 64);
             driver->setProperty("RTL8822C.Debug.Join.Request.LastRejectStatus", static_cast<uint32_t>(result), 32);
+            // An automatic fallback join overwrites Admission. Retain only
+            // scalar metadata, never key bytes or the network identity.
+            if (result == kIOReturnUnsupported) {
+                driver->setProperty("RTL8822C.Debug.Join.Unsupported.Attempt", attempt, 64);
+                const char *const fields[] = {"Status", "AuthLower", "AuthUpper", "AuthContext", "ExtraAuth",
+                                              "Candidates", "KeyCipher", "KeyLength", "RSNLength", "RSNXELength",
+                                              "CountryAccepted", "PowerValid", "SelectedChannel", "LocalCountry", "ChannelAllowed"};
+                for (const auto field : fields) {
+                    char src[80], dst[80];
+                    snprintf(src, sizeof(src), "RTL8822C.Debug.Join.Admission.%s", field);
+                    snprintf(dst, sizeof(dst), "RTL8822C.Debug.Join.Unsupported.%s", field);
+                    if (auto *value = driver->copyProperty(src)) {
+                        driver->setProperty(dst, value);
+                        value->release();
+                    } else driver->removeProperty(dst);
+                }
+            }
         }
     }
 #endif
@@ -3765,6 +4043,7 @@ IOReturn RTL8822CSkywalk::prepareFirmwareEpoch(bool forScan) {
 }
 
 IOReturn RTL8822CSkywalk::handleJoinRequest(bool abort, const void *input) {
+    if (_connectedScanActive) cancelConnectedScan();
     if (!radioReady() || _changingPower || isInactive() ||
         !__atomic_load_n(&_frontendReady, __ATOMIC_ACQUIRE)) return kIOReturnNotReady;
     if (!abort) {
@@ -3801,7 +4080,13 @@ IOReturn RTL8822CSkywalk::handleJoinRequest(bool abort, const void *input) {
     removeProperty("RTL8822C.Debug.Join.Admission.SelectedCandidate");
     removeProperty("RTL8822C.Debug.Join.Admission.RateCount");
     removeProperty("RTL8822C.Debug.Join.Admission.Status");
+    removeProperty("RTL8822C.Debug.Join.Admission.LocalCountry");
+    removeProperty("RTL8822C.Debug.Join.Admission.ChannelAllowed");
     removeProperty("RTL8822C.Debug.Join.Admission.CountryAccepted");
+    removeProperty("RTL8822C.Debug.Join.Admission.PowerValid");
+    removeProperty("RTL8822C.Debug.Radio.TxPowerMatched");
+    removeProperty("RTL8822C.Debug.Radio.TxPowerRefA");
+    removeProperty("RTL8822C.Debug.Radio.TxPowerRefB");
     setProperty("RTL8822C.Debug.Join.Admission.DecodeStatus", static_cast<uint32_t>(result), 32);
     setProperty("RTL8822C.Debug.Join.Admission.AuthLower", s.request.authLower, 32);
     setProperty("RTL8822C.Debug.Join.Admission.AuthUpper", s.request.authUpper, 32);
@@ -3811,21 +4096,25 @@ IOReturn RTL8822CSkywalk::handleJoinRequest(bool abort, const void *input) {
     setProperty("RTL8822C.Debug.Join.Admission.KeyCipher", s.request.keyCipher, 32);
     setProperty("RTL8822C.Debug.Join.Admission.KeyLength", s.request.keyLength, 32);
     setProperty("RTL8822C.Debug.Join.Admission.RSNLength", s.request.rsnLength, 32);
+    setProperty("RTL8822C.Debug.Join.Admission.RSNXELength", s.request.rsnxeLength, 32);
     setProperty("RTL8822C.Debug.Join.Admission.State", "rejected-before-tx");
 #endif
     if (result != RtwJoinResult::Ready) return kIOReturnBadArgument;
     // The native request owns candidate progression. Never report a different
     // selected BSSID or silently choose a later native candidate locally.
-    if (s.request.count != 1 || s.request.authUpper != 0) return kIOReturnUnsupported;
-    bool found = false;
+    if (s.request.count != 1) return kIOReturnUnsupported;
+    bool found = false, needsBeacon = false;
     {
         RtwRxTryLock guard(_rxScanCacheLock);
         if (!guard.acquired()) return kIOReturnBusy;
-        found = _rxScanStorage->cache.copyCandidate(s.request.candidates[0].bssid, nowNS / 1000000, s.pendingCandidate);
+        found = _rxScanStorage->cache.copyCandidate(s.request.candidates[0].bssid, nowNS / 1000000,
+                                                    s.pendingCandidate, &needsBeacon);
     }
     result = found ? RtwJoinPolicy::prepare(s.request, 0, s.pendingCandidate, s.plan) : RtwJoinResult::NoFreshCandidate;
 #if RTW_SKYWALK_DEBUG
     setProperty("RTL8822C.Debug.Join.Admission.Status", static_cast<uint32_t>(result), 32);
+    setProperty("RTL8822C.Debug.Join.Admission.NeedsBeacon", needsBeacon);
+    setProperty("RTL8822C.Debug.Join.Admission.BeaconConfirmed", false);
     if (result == RtwJoinResult::Ready) {
         setProperty("RTL8822C.Debug.Join.Admission.SelectedBSSID", s.plan.bssid, sizeof(s.plan.bssid));
         setProperty("RTL8822C.Debug.Join.Admission.SelectedChannel", s.plan.channel, 32);
@@ -3837,15 +4126,22 @@ IOReturn RTL8822CSkywalk::handleJoinRequest(bool abort, const void *input) {
     if (result == RtwJoinResult::NoFreshCandidate) return kIOReturnNotReady;
     if (result == RtwJoinResult::InvalidRequest || result == RtwJoinResult::Identity)
         return kIOReturnBadArgument;
-    if (result != RtwJoinResult::Ready || !RtwStationPolicy::allows(s.plan.channel) ||
-        s.plan.security != RtwJoinPlan::Security::Open) return kIOReturnUnsupported;
-    const auto country = static_cast<uint16_t>(__atomic_load_n(&_countryCode, __ATOMIC_ACQUIRE));
+    if (result != RtwJoinResult::Ready || !RtwStationPolicy::allows(s.plan.channel))
+        return kIOReturnUnsupported;
+    const bool secure = s.plan.security == RtwJoinPlan::Security::WPA2PSK;
+    const uint16_t region = localCountry();
+    uint8_t limit = 0;
     const bool admitted = RtwStationPolicy::admitsBSS(s.pendingCandidate.ies, s.pendingCandidate.metadata.ie_len,
-                                                      s.plan.channel, country ? country : _boardCountry);
+                                                      s.plan.channel, region, &limit);
+    RtwTxPower profile;
+    const bool havePower = admitted && RtwTxPower::make(_powerTable, s.plan.channel, region, profile, {}, limit);
 #if RTW_SKYWALK_DEBUG
+    setProperty("RTL8822C.Debug.Join.Admission.LocalCountry", region, 32);
+    setProperty("RTL8822C.Debug.Join.Admission.ChannelAllowed", RtwStationPolicy::ceiling(s.plan.channel,0,region) != 0);
     setProperty("RTL8822C.Debug.Join.Admission.CountryAccepted", admitted);
+    if (admitted) setProperty("RTL8822C.Debug.Join.Admission.PowerValid", havePower);
 #endif
-    if (!admitted) return kIOReturnUnsupported;
+    if (!admitted || !havePower) return kIOReturnUnsupported;
     WCLScanRoute24G720 route;
     if (!resolveWCLScanRoute(_mySkywalkIf, _myWorkQueue, route)) return kIOReturnNotReady;
     const bool hadLink = _nativePeerActive || _nativeLinkUp;
@@ -3855,14 +4151,31 @@ IOReturn RTL8822CSkywalk::handleJoinRequest(bool abort, const void *input) {
         if (!_rxEntryOpen || !_rxTimer || !_mmioBase || !_stationMacCoherent || _mgmtTx.faulted() ||
             !_mgmtDesc || !_mgmtDma || !_mgmtPayloadDesc || !_mgmtPayloadDma ||
             s.transaction.radioFault()) return kIOReturnNotReady;
+        // Recheck under the same lock as the native country setter.
+        if (!RtwJoinPolicy::constrain(s.plan,_powerTable,localCountry(),s.pendingCandidate.ies,
+            s.pendingCandidate.metadata.ie_len)) return kIOReturnUnsupported;
         if (s.transaction.reports().available() < RtwOpenJoin::MaxSubmissions) return kIOReturnNoResources;
-        if (!s.transaction.begin(s.plan, _macAddress, _currentTunedChannel, nowNS / 1000000, true))
+        if (!s.transaction.begin(s.plan, _macAddress, _currentTunedChannel, nowNS / 1000000, true, needsBeacon))
             return s.transaction.active() ? kIOReturnBusy : kIOReturnUnsupported;
+        if (needsBeacon) s.refreshRequest = s.request;
         s.candidate = s.pendingCandidate;
         __atomic_store_n(&_joinOwnsRadio, 1U, __ATOMIC_RELEASE);
         recordJoinTransaction();
     }
-    if (hadLink) teardownNativeLinkAndPeer(0);
+    const auto generation = s.transaction.generation();
+    if (hadLink || _linkedRxFilter || _wpa.active()) teardownNativeLinkAndPeer(0);
+    if (s.stopped || s.transaction.generation() != generation ||
+        s.transaction.stage() != RtwOpenJoin::Stage::Drain) return kIOReturnAborted;
+    if (s.deliveryFault) {
+        s.transaction.abort(nowNS / 1000000);
+        return kIOReturnIOError;
+    }
+    _wpa.clear();
+    if (secure && !_wpa.begin(input, RtwJoinRequest::WireBytes, s.transaction.plan(), s.candidate, generation)) {
+        s.transaction.abort(nowNS / 1000000);
+        return kIOReturnBadArgument;
+    }
+    recordSecurity();
     if (_connectedScanActive || __atomic_load_n(&_scanOwnsRadio, __ATOMIC_ACQUIRE) ||
         _scanCompletion.phase() == RtwScanCompletion::Phase::Armed ||
         _scanCompletion.phase() == RtwScanCompletion::Phase::Failed) {
@@ -3876,7 +4189,7 @@ IOReturn RTL8822CSkywalk::handleJoinRequest(bool abort, const void *input) {
         }
     }
 #if RTW_SKYWALK_DEBUG
-    setProperty("RTL8822C.Debug.Join.Admission.State", "open-management-accepted");
+    setProperty("RTL8822C.Debug.Join.Admission.State", secure ? "wpa2-management-accepted" : "open-management-accepted");
 #endif
     return kIOReturnSuccess; // Accepted async management operation, never link success.
 }
@@ -3909,7 +4222,9 @@ void RTL8822CSkywalk::recordJoinTransaction() {
     _joinDebugGeneration = t.generation();
     _joinDebugKey = diagnosticKey;
     const char *stages[] = {"idle", "drain", "exchange", "native-handoff", "rollback",
-                            "departure", "completion-ready", "connected", "link-lost"};
+                            "departure", "completion-ready", "connected", "link-lost", "securing"};
+    static_assert(sizeof(stages) / sizeof(*stages) == static_cast<unsigned>(RtwOpenJoin::Stage::Securing) + 1,
+                  "every join stage must have a diagnostic label");
     const char *outcomes[] = {"pending", "data-unavailable", "auth-rejected", "assoc-rejected",
                              "peer-left", "timeout", "transport", "cancelled", "radio-failure"};
     setProperty("RTL8822C.Debug.Join.Transaction.Generation", t.generation(), 64);
@@ -4061,14 +4376,40 @@ void RTL8822CSkywalk::recordAssociatedBssQuery(uint64_t generation) {
 }
 #endif
 
+// Called under _rxLock after RF/IGI readback, before even the first Auth.
+// Verify both bands via the vendor report mux. The TXAGC aperture
+// itself is write-only. Passive scans never need to change TX power.
+bool RTL8822CSkywalk::prepareTxPower(uint8_t channel, RtwStationPolicy::Width width, uint16_t region) {
+    struct PowerIO {
+        IOVirtualAddress base;
+        uint32_t read(uint32_t reg) { return mmioRead32(base,reg); }
+        void masked(uint32_t reg, uint32_t mask, uint32_t value) { write32Mask(base,reg,mask,value); }
+        void write(uint32_t reg, uint32_t value) { mmioWrite32(base,reg,value); }
+        void sync() { OSSynchronizeIO(); }
+    } io{_mmioBase};
+    RtwTxPower observed = {};
+    const bool matched = _txPower.apply(io, _powerTable, channel, region ? region : localCountry(), observed,width,
+                                        _joinStorage->transaction.plan().apLimit);
+#if RTW_SKYWALK_DEBUG
+    setProperty("RTL8822C.Debug.Radio.TxPowerMatched", matched);
+    setProperty("RTL8822C.Debug.Radio.TxPowerRefA", observed.ref[0], 32);
+    setProperty("RTL8822C.Debug.Radio.TxPowerRefB", observed.ref[1], 32);
+#endif
+    return matched;
+}
+
 void RTL8822CSkywalk::advanceJoinTransaction(IOReturn rxResult) {
     if (!_joinStorage || _joinStorage->stopped || rxResult == kIOReturnBusy) return;
+    if (_scanAway) {
+        if (rxResult == kIOReturnSuccess && _joinStorage->transaction.connected()) return;
+        cancelConnectedScan();
+    }
     RtwOpenJoin::Completion completion;
     RtwOpenJoin::Handoff handoff;
     uint8_t handoffChannel = 0;
     uint8_t lostBssid[6] = {};
     uint16_t lostReason = 0;
-    bool deliver = false, deliverHandoff = false, deliverLinkLost = false;
+    bool deliver = false, deliverHandoff = false, deliverLinkLost = false, setupSecurity = false;
     {
         RtwRxTryLock guard(_rxLock);
         if (!guard.acquired() || !_rxEntryOpen) return;
@@ -4078,10 +4419,23 @@ void RTL8822CSkywalk::advanceJoinTransaction(IOReturn rxResult) {
         struct JoinIO {
             RTL8822CSkywalk *driver;
             uint64_t reclaimed() { return driver->_mgmtTx.reclaimedCount(); }
-            uint16_t pending() { return driver->_mgmtTx.pending(); }
+            uint16_t pending() {
+                // Reclaim the last data/EAPOL descriptors before changing
+                // bands. The normal BEQ service stops with the packet port.
+                if (driver->_mgmtTx.pending()) return driver->_mgmtTx.pending();
+                IOLockLock(driver->_txLock);
+                const bool healthy = driver->_dataTx.observe(mmioRead32(driver->_mmioBase, 0x03a8));
+                const uint16_t pending = healthy ? driver->_dataTx.pending() : 1;
+                IOLockUnlock(driver->_txLock);
+                return pending;
+            }
             bool tune(uint8_t channel) {
                 RtwChannel20Readback readback;
-                const bool result = setChannelHw(driver->_mmioBase, channel, channel > 13 ? 1 : 0, 0, 0, &readback);
+                bool result = setChannelHw(driver->_mmioBase, channel, channel > 13 ? 1 : 0, 0, 0, &readback);
+                // Only the outbound join tune can produce transmissions. A
+                // rollback can return to any previously scanned RX channel.
+                if (result && driver->_joinStorage->transaction.stage() == RtwOpenJoin::Stage::Drain)
+                    result = driver->prepareTxPower(channel);
 #if RTW_SKYWALK_DEBUG
                 driver->setProperty("RTL8822C.Debug.Join.Transaction.TuneReadback", &readback, sizeof(readback));
                 driver->setProperty("RTL8822C.Debug.Join.Transaction.TuneChannel", channel, 32);
@@ -4099,15 +4453,48 @@ void RTL8822CSkywalk::advanceJoinTransaction(IOReturn rxResult) {
             }
         } io{this};
         auto &transaction = _joinStorage->transaction;
-        transaction.step(io, nowNS / 1000000, rxResult == kIOReturnSuccess && !_mgmtTx.faulted());
+        const bool securityFault = transaction.connected() && _wpa.state() == RtwWpaStation::State::Failed;
+        transaction.step(io, nowNS / 1000000, rxResult == kIOReturnSuccess && !_mgmtTx.faulted() && !securityFault);
+        if (transaction.securing() && transaction.handoffTaken() &&
+            (_wpa.authorized() || _wpa.state() == RtwWpaStation::State::Failed))
+            transaction.finishSecurity(_wpa.generation(), _wpa.authorized(), nowNS / 1000000);
+        setupSecurity = transaction.takeSecuritySetup(handoff);
         if (transaction.active()) recordJoinTransaction();
         deliverLinkLost = transaction.takeLinkLost(lostBssid, lostReason);
         deliverHandoff = transaction.takeHandoff(handoff);
-        if (deliverHandoff) handoffChannel = transaction.plan().channel;
+        if (deliverHandoff || setupSecurity) handoffChannel = transaction.plan().channel;
         deliver = transaction.takeCompletion(completion);
         __atomic_store_n(&_joinOwnsRadio, transaction.ownsRadio() ? 1U : 0U, __ATOMIC_RELEASE);
     }
 
+    if (setupSecurity) {
+        auto &tx = _joinStorage->transaction;
+        const bool ready = _wpa.generation() == handoff.generation && _wpa.active() &&
+            prepareSecurity(_mmioBase) && activateHardwareAssociation(handoff.bssid, handoff.aid,
+                handoffChannel, handoff.htNegotiated, handoff.htMcs0, handoff.htMcs1, handoff.shortGI,
+                handoff.htAmpduParams, handoff.width, handoff.vhtMask, handoff.wmm);
+        if (ready) {
+            SecurityIO io{this};
+            _wpa.start(io, tx.plan(), _macAddress);
+            uint64_t ns = 0;
+            absolutetime_to_nanoseconds(mach_absolute_time(), &ns);
+            tx.noteKeyProgress(_wpa.generation(), _wpa.waitingForKeyProof(), ns / 1000000);
+            recordSecurity();
+        } else {
+            uint64_t nowNS = 0;
+            absolutetime_to_nanoseconds(mach_absolute_time(), &nowNS);
+            tx.finishSecurity(handoff.generation, false, nowNS / 1000000);
+            teardownNativeLinkAndPeer(0);
+        }
+        return;
+    }
+
+    // Clear session secrets even if departure has to wait for a DMA report.
+    if (_wpa.active() && !deliverLinkLost &&
+        (_joinStorage->transaction.stage() == RtwOpenJoin::Stage::Rollback ||
+         _joinStorage->transaction.stage() == RtwOpenJoin::Stage::Departure ||
+         (deliver && _wpa.generation() == completion.generation)))
+        teardownNativeLinkAndPeer(0);
     if (deliverLinkLost) {
         teardownNativeLinkAndPeer(lostReason);
         RtwJoinLinkStatus24H32 downPayload;
@@ -4144,6 +4531,7 @@ void RTL8822CSkywalk::advanceJoinTransaction(IOReturn rxResult) {
         if (!handoffCurrent()) return;
         const bool haveRoute = encoded && resolveWCLScanRoute(_mySkywalkIf, _myWorkQueue, route);
         if (haveRoute) result = CommonGlue_sendMessage(route.glue, message);
+        const bool associationReady = result == kIOReturnSuccess && message.handled == 1;
         if (!handoffCurrent()) return;
 #if RTW_SKYWALK_DEBUG
         setProperty("RTL8822C.Debug.Join.Handoff.HandoffGeneration", handoff.generation, 64);
@@ -4162,14 +4550,14 @@ void RTL8822CSkywalk::advanceJoinTransaction(IOReturn rxResult) {
         if (result == kIOReturnSuccess && message.handled == 1)
             recordAssociatedBssQuery(handoff.generation);
 #endif
-        if (result != kIOReturnSuccess || message.handled != 1)
+        if (!associationReady)
             _joinStorage->deliveryFault = true;
 
         bool gate1Connected = false, dataReady = false;
         IOReturn linkRet = kIOReturnNotReady;
         IOReturn connectRet = kIOReturnNotReady;
         bool linkHandled = false, connectHandled = false;
-        if (haveRoute && result == kIOReturnSuccess && message.handled == 1) {
+        if (associationReady) {
             RtwJoinLinkStatus24H32 linkPayload;
             if (linkPayload.build(handoff.bssid, true, 0xff)) {
                 CommonGlueMessage24G720 linkMsg = {};
@@ -4182,10 +4570,17 @@ void RTL8822CSkywalk::advanceJoinTransaction(IOReturn rxResult) {
             }
             const bool linkUpOk = (linkRet == kIOReturnSuccess && linkHandled &&
                                    _nativeLinkUp && _nativePeerActive);
-            if (linkUpOk) {
+            if (linkUpOk && _joinStorage->transaction.plan().security == RtwJoinPlan::Security::WPA2PSK) {
+                dataReady = _wpa.authorized() && _wpa.generation() == handoff.generation && _linkedRxFilter;
+                if (dataReady) {
+                    __atomic_store_n(&_dataPathActive, 1U, __ATOMIC_RELEASE);
+                    setSkywalkQueuesEnabled(true);
+                    if (!handoffCurrent()) return;
+                }
+            } else if (linkUpOk) {
                 dataReady = activateHardwareAssociation(handoff.bssid, handoff.aid, handoffChannel,
-                    handoff.htNegotiated, handoff.htMcs0, handoff.htMcs1, handoff.htSgi20,
-                    handoff.htAmpduParams, handoff.wmm);
+                    handoff.htNegotiated, handoff.htMcs0, handoff.htMcs1, handoff.shortGI,
+                    handoff.htAmpduParams, handoff.width, handoff.vhtMask, handoff.wmm);
             }
             if (dataReady) {
                 RtwJoinSuccess24H32 okPayload;
@@ -4245,12 +4640,13 @@ void RTL8822CSkywalk::advanceJoinTransaction(IOReturn rxResult) {
             }
             IOLockUnlock(_rxLock);
         }
-        if (!finished && _joinStorage->transaction.generation() == handoff.generation && gate1Connected)
+        if ((!finished || !_joinStorage->transaction.connected()) &&
+            _joinStorage->transaction.generation() == handoff.generation && (gate1Connected || _wpa.active()))
             teardownNativeLinkAndPeer(0);
 #if RTW_SKYWALK_DEBUG
         setProperty("RTL8822C.Debug.Join.Handoff.FallbackReason",
                     finished ? (gate1Connected ? "none-gate1-connected"
-                        : (result == kIOReturnSuccess && message.handled == 1
+                        : (associationReady
                             ? "gate1-linkup-failed" : "handoff-dispatch-failed"))
                              : "stale-generation");
 #endif
@@ -4267,8 +4663,9 @@ void RTL8822CSkywalk::advanceJoinTransaction(IOReturn rxResult) {
         default: break;
     }
     RtwJoinFailure24G720 payload;
-    const bool encoded = completion.abort || payload.build(completion.bssid,
-        completion.airStatus ? completion.airStatus : 1, localError);
+    const bool encoded = completion.abort || (completion.keyExchangeFailed ?
+        payload.buildKeyFailure(completion.bssid, completion.peerReason) :
+        payload.build(completion.bssid, completion.airStatus ? completion.airStatus : 1, localError));
     WCLScanRoute24G720 route;
     CommonGlueMessage24G720 message = {};
     message.code = completion.abort ? kWCLDriverJoinAbort24G720 : kWCLDriverConnectComplete24G720;
@@ -4280,11 +4677,24 @@ void RTL8822CSkywalk::advanceJoinTransaction(IOReturn rxResult) {
     if ((result != kIOReturnSuccess || message.handled != 1) && !_joinStorage->stopped &&
         _joinStorage->transaction.generation() == completion.generation) _joinStorage->deliveryFault = true;
 #if RTW_SKYWALK_DEBUG
+    if (!completion.abort) {
+        setProperty("RTL8822C.Debug.Join.Failure.Generation", completion.generation, 64);
+        setProperty("RTL8822C.Debug.Join.Failure.Channel", completion.channel, 32);
+        setProperty("RTL8822C.Debug.Join.Failure.Associated", completion.associated);
+        setProperty("RTL8822C.Debug.Join.Failure.WaitingForProof", completion.waitingForProof);
+        setProperty("RTL8822C.Debug.Join.Failure.Outcome", static_cast<uint32_t>(completion.outcome), 32);
+        setProperty("RTL8822C.Debug.Join.Failure.PeerReason", completion.peerReason, 32);
+        setProperty("RTL8822C.Debug.Join.Failure.Status", RtwJoinRequest::u16(payload.bytes), 32);
+        setProperty("RTL8822C.Debug.Join.Failure.Handled", message.handled == 1 && result == kIOReturnSuccess);
+    }
     setProperty("RTL8822C.Debug.Join.Transaction.CompletionGeneration", completion.generation, 64);
     setProperty("RTL8822C.Debug.Join.Transaction.CompletionEvent", message.code, 32);
     setProperty("RTL8822C.Debug.Join.Transaction.CompletionReturn", static_cast<uint32_t>(result), 32);
     setProperty("RTL8822C.Debug.Join.Transaction.CompletionHandled", message.handled == 1);
-    setProperty("RTL8822C.Debug.Join.Transaction.CompletionLocalError", localError, 32);
+    setProperty("RTL8822C.Debug.Join.Transaction.CompletionLocalError", RtwJoinRequest::u32(payload.bytes+12), 32);
+    setProperty("RTL8822C.Debug.Join.Transaction.CompletionStatus", RtwJoinRequest::u16(payload.bytes), 32);
+    setProperty("RTL8822C.Debug.Join.Transaction.CompletionExtended", RtwJoinRequest::u16(payload.bytes+2), 32);
+    setProperty("RTL8822C.Debug.Join.Transaction.PeerReason", completion.peerReason, 32);
     setProperty("RTL8822C.Debug.Join.Transaction.DeliveryFault", _joinStorage->deliveryFault);
     setProperty("RTL8822C.Debug.Join.Transaction.CompletionReentered", _joinStorage->transaction.generation() != completion.generation);
     if (!completion.abort) setProperty("RTL8822C.Debug.Join.Transaction.CompletionInput", payload.bytes, sizeof(payload.bytes));
@@ -4327,6 +4737,7 @@ void RTL8822CSkywalk::recordScanCompletionState() {
 
 IOReturn RTL8822CSkywalk::handleScanAction(ScanAction action, const void *request) {
     if (action == ScanAction::Stop) {
+        restoreScanHome();
         _rxSchedule.stop();
         if (_joinStorage) {
             IOLockLock(_rxLock);
@@ -4348,6 +4759,7 @@ IOReturn RTL8822CSkywalk::handleScanAction(ScanAction action, const void *reques
     }
 
     if (action == ScanAction::Abort) {
+        restoreScanHome();
         _connectedScanActive = false;
         _passiveScan.cancel();
         __atomic_store_n(&_scanOwnsRadio, 0, __ATOMIC_RELEASE);
@@ -4387,16 +4799,31 @@ IOReturn RTL8822CSkywalk::handleScanAction(ScanAction action, const void *reques
         if (!decoded)
             return kIOReturnBadArgument;
 
-        plan.restrictToStationChannels();
+        plan.restrictToStationChannels(localCountry());
         if (!plan.count) return kIOReturnUnsupported;
 
         if (connectedCached) {
-            // Serve connected scans from cache/home channel without tuning away from AP.
-            pollRxPackets();
+            if (!_joinStorage || !_joinStorage->transaction.connected() || !_linkedRxFilter ||
+                !__atomic_load_n(&_dataPathActive, __ATOMIC_ACQUIRE)) return kIOReturnBusy;
+            uint64_t ns = 0;
+            absolutetime_to_nanoseconds(mach_absolute_time(), &ns);
+            _scanStartedMS = ns / 1000000;
             _connectedScanActive = true;
             _connectedScanPlan = plan;
-            IOReturn result = armScanDoneTimer(25, kIOReturnSuccess, false);
-            if (result != kIOReturnSuccess) _connectedScanActive = false;
+            plan.connectedVisits(_dataChannel, __atomic_load_n(&_awayLimitMS, __ATOMIC_ACQUIRE));
+            if (__atomic_load_n(&_realtimeMode, __ATOMIC_ACQUIRE) && plan.dwellMS > 12)
+                plan.dwellMS = 12;
+            const auto delay = _scanVisits.schedule(plan, _scanStartedMS);
+            if (plan.count) _passiveScan.begin(plan);
+#if RTW_SKYWALK_DEBUG
+            setProperty("RTL8822C.Debug.Scan.Cache.PlannedVisits", plan.count, 32);
+            setProperty("RTL8822C.Debug.Scan.Cache.DwellMs", plan.dwellMS, 32);
+#endif
+            IOReturn result = armScanDoneTimer(delay, kIOReturnSuccess, false);
+            if (result != kIOReturnSuccess) {
+                _passiveScan.cancel();
+                _connectedScanActive = false;
+            }
             return result;
         }
 
@@ -4405,16 +4832,6 @@ IOReturn RTL8822CSkywalk::handleScanAction(ScanAction action, const void *reques
         if (pollResult != kIOReturnSuccess) {
             __atomic_store_n(&_scanOwnsRadio, 0, __ATOMIC_RELEASE);
             return pollResult;
-        }
-        {
-            RtwRxTryLock cacheGuard(_rxScanCacheLock);
-            if (!cacheGuard.acquired() || !_rxScanStorage) {
-                __atomic_store_n(&_scanOwnsRadio, 0, __ATOMIC_RELEASE);
-                return kIOReturnBusy;
-            }
-            // A successful flush and an explicit observation boundary exclude
-            // older entries even when their millisecond timestamps are equal.
-            _scanMinObservation = _rxScanStorage->cache.lastObservation();
         }
         uint64_t now = 0, nowNs = 0;
         clock_get_uptime(&now);
@@ -4477,6 +4894,74 @@ IOReturn RTL8822CSkywalk::handleScanAction(ScanAction action, const void *reques
     return result;
 }
 
+// The WLAN gate owns the visit. Leave the published primary unchanged.
+IOReturn RTL8822CSkywalk::visitScanChannel(uint8_t channel) {
+    RtwRxTryLock guard(_rxLock);
+    if (!guard.acquired()) return kIOReturnBusy;
+    if (!_rxEntryOpen || !_mmioBase || !_linkedRxFilter || !_joinStorage ||
+        !_joinStorage->transaction.connected() || _scanAway) return kIOReturnNotReady;
+    if (!_mgmtTx.observe(mmioRead32(_mmioBase, 0x03b0))) return kIOReturnIOError;
+    if (_mgmtTx.pending() || !IOLockTryLock(_txLock)) return kIOReturnBusy;
+    IOReturn result = kIOReturnBusy;
+    if (_txCompletionFault || !_dataTx.observe(mmioRead32(_mmioBase, 0x03a8))) {
+        result = kIOReturnIOError;
+    } else if (!_dataTx.pending() && !_dataTx.staged()) {
+        _savedTxPause = mmioRead8(_mmioBase, 0x0522);
+        if (_savedTxPause == 0) {
+            _scanAway = true;
+            mmioWrite8(_mmioBase, 0x0522, 0xff);
+            OSSynchronizeIO();
+            result = mmioRead8(_mmioBase, 0x0522) == 0xff ? kIOReturnSuccess : kIOReturnIOError;
+        }
+    }
+    IOLockUnlock(_txLock);
+    if (result != kIOReturnSuccess) return result;
+    return setChannelHw(_mmioBase, channel, channel > 14 ? 1 : 0, 0, 0) ?
+        kIOReturnSuccess : kIOReturnIOError;
+}
+
+bool RTL8822CSkywalk::restoreScanHome() {
+    if (!_scanAway) return true;
+    IOLockLock(_rxLock);
+    const auto home = _dataChannel;
+    bool ok = _mmioBase && _linkedRxFilter && RtwStationPolicy::allows(home) &&
+        _dataWidth.allowed(home,localCountry()) &&
+        setChannelHw(_mmioBase,_dataWidth.center,home > 14,_dataWidth.bw,_dataWidth.index);
+    IOLockLock(_txLock);
+    if (ok) {
+        mmioWrite8(_mmioBase, 0x0522, _savedTxPause);
+        OSSynchronizeIO();
+        ok = mmioRead8(_mmioBase, 0x0522) == _savedTxPause;
+    }
+    if (!ok) {
+        _txCompletionFault = true; // Require a fresh firmware epoch before reuse.
+        __atomic_store_n(&_dataPathActive,0U,__ATOMIC_RELEASE);
+        if (_joinStorage) {
+            auto &tx = _joinStorage->transaction;
+            tx.invalidateTransmitProfile();
+            uint64_t ns = 0;
+            absolutetime_to_nanoseconds(mach_absolute_time(),&ns);
+            tx.revokeChannel(ns/1000000);
+        }
+    }
+    _scanAway = false;
+    IOLockUnlock(_txLock);
+    IOLockUnlock(_rxLock);
+#if RTW_SKYWALK_DEBUG
+    setProperty("RTL8822C.Debug.Scan.Cache.HomeRestored", ok);
+#endif
+    return ok;
+}
+
+void RTL8822CSkywalk::cancelConnectedScan() {
+    if (!_connectedScanActive) return;
+    restoreScanHome();
+    _connectedScanActive = false;
+    _passiveScan.cancel();
+    if (_scanDoneTimer && _scanCompletion.phase() == RtwScanCompletion::Phase::Armed)
+        armScanDoneTimer(1, kIOReturnAborted, true);
+}
+
 IOReturn RTL8822CSkywalk::tunePassiveScanChannel(uint8_t channel) {
     RtwRxTryLock guard(_rxLock);
     if (!guard.acquired()) return kIOReturnBusy;
@@ -4508,7 +4993,29 @@ bool RTL8822CSkywalk::advancePassiveScan(uint64_t now) {
         result = kIOReturnTimeout;
     } else {
         result = pollRxPackets();
-        if (result == kIOReturnSuccess) {
+        if (_connectedScanActive && _scanAway) {
+            // Never extend an excursion because RX was busy.
+            if (!restoreScanHome()) result = kIOReturnIOError;
+            else {
+                uint64_t ns = 0;
+                absolutetime_to_nanoseconds(mach_absolute_time(), &ns);
+                _scanVisits.record(_passiveScan.channel(), ns / 1000000);
+                if (result == kIOReturnBusy) result = kIOReturnSuccess;
+            }
+            _passiveScan.received();
+            delayMS = RtwPassiveScan::HomeMS;
+        } else if (_connectedScanActive && result == kIOReturnSuccess) {
+            result = visitScanChannel(_passiveScan.channel());
+            if (result == kIOReturnSuccess) {
+                _passiveScan.tuned();
+                delayMS = _passiveScan.plan().dwellMS;
+            } else if (result == kIOReturnBusy) {
+                // Skip this visit under load, retaining previous observations.
+                _passiveScan.received();
+                delayMS = RtwPassiveScan::HomeMS;
+                result = kIOReturnSuccess;
+            }
+        } else if (result == kIOReturnSuccess) {
             if (_passiveScan.dwelling()) _passiveScan.received();
             if (_passiveScan.active()) {
                 result = tunePassiveScanChannel(_passiveScan.channel());
@@ -4541,6 +5048,8 @@ bool RTL8822CSkywalk::advancePassiveScan(uint64_t now) {
 }
 
 void RTL8822CSkywalk::finishPassiveScan(IOReturn status) {
+    if (!restoreScanHome()) status = kIOReturnIOError;
+    if (status != kIOReturnSuccess) _connectedScanActive = false;
     _passiveScan.cancel();
     __atomic_store_n(&_scanOwnsRadio, 0, __ATOMIC_RELEASE);
     uint64_t now = 0, nowNs = 0;
@@ -4558,6 +5067,9 @@ void RTL8822CSkywalk::finishPassiveScan(IOReturn status) {
 }
 
 IOReturn RTL8822CSkywalk::completeWCLScanTransaction(int &status) {
+    const bool connectedCachedScan = _connectedScanActive;
+    _connectedScanActive = false;
+    const RtwPassiveScan::Plan plan = connectedCachedScan ? _connectedScanPlan : _passiveScan.plan();
     WCLScanRoute24G720 route;
     bool valid = resolveWCLScanRoute(_mySkywalkIf, _myWorkQueue, route);
 #if RTW_SKYWALK_DEBUG
@@ -4587,9 +5099,6 @@ IOReturn RTL8822CSkywalk::completeWCLScanTransaction(int &status) {
         setProperty("RTL8822C.Debug.Scan.Ingress.ResultPrerequisitesReady", ready);
 #endif
         if (ready && _rxScanStorage) {
-            const bool connectedCachedScan = _connectedScanActive;
-            _connectedScanActive = false;
-            const RtwPassiveScan::Plan plan = connectedCachedScan ? _connectedScanPlan : _passiveScan.plan();
             auto &batch = _rxScanStorage->batch;
             batch.count = 0;
 #if RTW_SKYWALK_DEBUG
@@ -4603,11 +5112,7 @@ IOReturn RTL8822CSkywalk::completeWCLScanTransaction(int &status) {
                     clock_get_uptime(&now);
                     absolutetime_to_nanoseconds(now, &nowNs);
                     const uint64_t nowMS = nowNs / 1000000;
-                    const uint64_t sinceMS = connectedCachedScan
-                        ? (nowMS > 60000 ? nowMS - 60000 : 0)
-                        : _scanStartedMS;
-                    const uint64_t minObs = connectedCachedScan ? 0 : _scanMinObservation;
-                    _rxScanStorage->cache.copyFresh(batch, sinceMS, nowMS, minObs);
+                    _rxScanStorage->cache.copyVisible(batch, nowMS);
 #if RTW_SKYWALK_DEBUG
                     stats = _rxScanStorage->cache.stats();
 #endif
@@ -4628,7 +5133,8 @@ IOReturn RTL8822CSkywalk::completeWCLScanTransaction(int &status) {
             uint32_t delivered = 0;
             for (size_t i = 0; i < batch.count; ++i) {
                 auto &entry = batch.entries[i];
-                if (!plan.contains(entry.result.metadata.channel)) continue;
+                if (!plan.contains(entry.result.metadata.channel) ||
+                    !RtwStationPolicy::visible(entry.result.metadata.channel,localCountry())) continue;
                 // No cache or RX mutex is held across the audited synchronous input call.
                 CommonGlueMessage24G720 resultMessage = {};
                 resultMessage.code = kWCLDriverScanResult24G720;
@@ -4761,6 +5267,7 @@ void RTL8822CSkywalk::serviceRadio() {
     const bool txHealthy = serviceTxBackpressure();
     const IOReturn result = pollRxPackets();
     advanceJoinTransaction(txHealthy ? result : kIOReturnIOError);
+    if (__atomic_load_n(&_countryNotice,__ATOMIC_ACQUIRE) && radioReady()) deliverCountryNotice();
 }
 
 void RTL8822CSkywalk::handleRxTimer(IOTimerEventSource *sender) {
@@ -4946,8 +5453,35 @@ IOReturn RTL8822CSkywalk::pollRxPackets() {
             bool haveCalibration = false;
 
             auto *batch = _rxDataBatch;
-            const bool dataActive = batch && __atomic_load_n(&_dataPathActive, __ATOMIC_ACQUIRE);
-            auto deliver = [this, batch](const RtwRxBlockAck::Frame &frame) {
+            bool dataActive = !_scanAway && batch && __atomic_load_n(&_dataPathActive, __ATOMIC_ACQUIRE);
+            auto deliver = [this, batch, &dataActive, nowMS](const RtwRxBlockAck::Frame &frame) {
+                // PN advancement belongs after BA reordering. Do not pass
+                // plaintext, EAPOL, or packets from a previous key epoch up.
+                if (_wpa.active()) {
+                    auto &tx = _joinStorage->transaction;
+                    if (_wpa.generation() != tx.generation() || tx.airPhase() == RtwJoin::Phase::Failed) return;
+                    const bool encrypted = frame.security.pn != 0;
+                    if (encrypted && !_wpa.accept(frame.security)) return;
+                    if (frame.bytes[12] == 0x88 && frame.bytes[13] == 0x8e) {
+                        if (memcmp(frame.bytes, _macAddress, 6) || memcmp(frame.bytes+6, tx.plan().bssid, 6)) return;
+                        if (tx.stage() == RtwOpenJoin::Stage::Exchange && tx.airPhase() == RtwJoin::Phase::Associated) {
+                            _wpa.rememberM1(frame.bytes+14, frame.length-14);
+                        } else if ((tx.securing() && tx.handoffTaken()) || tx.connected()) {
+                            SecurityIO io{this};
+                            _wpa.receive(io, tx.plan(), _macAddress, frame.bytes+14, frame.length-14, encrypted);
+                            tx.noteKeyProgress(_wpa.generation(), _wpa.waitingForKeyProof(), nowMS);
+                            if (_wpa.state() == RtwWpaStation::State::Failed && tx.connected()) {
+                                dataActive = false;
+                                __atomic_store_n(&_dataPathActive, 0U, __ATOMIC_RELEASE);
+                            }
+                            recordSecurity();
+                        }
+                        return;
+                    }
+                    if (!encrypted || !dataActive || !tx.connected()) return;
+                }
+                if (!dataActive) return;
+                if (_joinStorage) _joinStorage->transaction.noteApActivity(nowMS);
                 if (batch->count == RtwRxDataBatch::MaxFrames) {
                     ++_dataRxBatchDrops;
                     return;
@@ -4971,8 +5505,12 @@ IOReturn RTL8822CSkywalk::pollRxPackets() {
 #endif
                     // Firmware messages do not contain an 802.11 header or FCS.
                     // Decode/copy while this slot is owned, then rearm exactly once.
-                    if (_joinStorage)
-                        _joinStorage->transaction.report(RtwMgmtReport::decode(slotBuf, RtwRxRing::BufferBytes), nowMS);
+                    const auto report = RtwMgmtReport::decode(slotBuf,RtwRxRing::BufferBytes);
+                    if (dataActive && report.kind == RtwMgmtReport::Kind::Other) {
+                        const auto word = RtwTxRate::report(report.raw,report.bytes,_dataWidth.bw);
+                        if (word) __atomic_store_n(&_reportedRate,word,__ATOMIC_RELEASE);
+                    }
+                    if (_joinStorage) _joinStorage->transaction.report(report,nowMS);
                     RtwRxRing::rearm(rxRingVirt + slot * 8, _rxBuffers.address(slot));
                     _rxProgress.consumed();
                     continue;
@@ -5047,8 +5585,15 @@ IOReturn RTL8822CSkywalk::pollRxPackets() {
                         }
                     }
                 }
-                if (_joinStorage && ((validFrame && type == 0) || rxError)) {
-                    _joinStorage->transaction.receiveSlot(slotBuf, RtwRxRing::BufferBytes, _currentTunedChannel, nowMS);
+                if (!_scanAway && _joinStorage && ((validFrame && type == 0) || rxError)) {
+                    auto &transaction = _joinStorage->transaction;
+                    transaction.receiveSlot(slotBuf, RtwRxRing::BufferBytes, _currentTunedChannel, nowMS);
+                    // Link notification waits for the WLAN queue outside the RX
+                    // lock. Stop data and BA submissions in this batch now.
+                    if (dataActive && transaction.stage() == RtwOpenJoin::Stage::LinkLost) {
+                        dataActive = false;
+                        __atomic_store_n(&_dataPathActive, 0U, __ATOMIC_RELEASE);
+                    }
                 }
 
                 if (bar && dataActive && batch->reorder.active()) {
@@ -5057,15 +5602,19 @@ IOReturn RTL8822CSkywalk::pollRxPackets() {
                         batch->reorder.advance(sequence, deliver);
                 }
 
-                if (validFrame && type == 2 && dataActive) {
+                if (!_scanAway && validFrame && type == 2 && batch && (dataActive || _wpa.active())) {
+                    const bool secure = _wpa.active();
+                    const bool encrypted = frame[1] & 0x40U;
+                    const auto *peer = secure ? _joinStorage->transaction.plan().bssid : _nativePeerBssid;
                     const bool qos = fc0 == 0x88 && frameLen >= 26;
-                    const bool reorder = qos && batch->reorder.active() && !(frame[24] & 0x0fU) &&
+                    const bool reorder = dataActive && (!secure || encrypted) && qos && batch->reorder.active() && !(frame[24] & 0x0fU) &&
                         !memcmp(frame + 4, _macAddress, 6);
-                    auto &entry = reorder ? batch->scratch : batch->frames[batch->count];
+                    auto &entry = (reorder || !dataActive) ? batch->scratch : batch->frames[batch->count];
                     size_t ethLen = 0;
-                    if (RtwDataFrame::decapsulateOpen80211To8023(
-                            frame, frameLen, _nativePeerBssid, _macAddress, entry.bytes,
-                            sizeof(entry.bytes), ethLen) == RtwDataFrame::RxReject::Accepted) {
+                    if (RtwDataFrame::decapsulate80211To8023(
+                            frame, frameLen, peer, _macAddress, entry.bytes, sizeof(entry.bytes), ethLen,
+                            secure ? &entry.security : nullptr, rw0) == RtwDataFrame::RxReject::Accepted) {
+                        if (!secure) entry.security = {};
                         entry.length = static_cast<uint16_t>(ethLen);
                         if (reorder) {
                             batch->reorder.receive(RtwBlockAck::read16(frame + 22) >> 4, entry, nowMS, deliver);
@@ -5083,8 +5632,8 @@ IOReturn RTL8822CSkywalk::pollRxPackets() {
                         const unsigned rate = OSReadLittleInt32(slotBuf, 12) & 0x7fU;
                         if (rate < 0x0c) ++_dataRxLegacyFrames;
                         else if (rate <= 0x2b) ++_dataRxHtFrames;
+                        else if (rate <= 0x3f) ++_dataRxVhtFrames;
 #endif
-                        if (_joinStorage) _joinStorage->transaction.noteApActivity(nowMS);
                     }
                 }
                 if (validFrame) ++_totalRxPackets;

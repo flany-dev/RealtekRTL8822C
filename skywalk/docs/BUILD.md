@@ -1,5 +1,36 @@
 # Building RTL8822CSkywalk
 
+## Station region
+
+Use the system Wi-Fi menu. Apple80211 `COUNTRY_CODE` SET takes priority.
+On macOS 15, airportd may identify a country without issuing this request.
+When the request is absent or cleared, the driver uses the first available
+entry in the following order.
+
+1. The explicitly selected `SKYWALK_REGION`, including restrictive `00`.
+2. A recognized two-letter EFUSE country.
+3. US for a board without a recognized country.
+
+Build for the operating location and verify the applied country before use.
+For example, from the combined checkout in Russia run
+
+```sh
+make clean
+make -j4 all SKYWALK_REGION=RU
+make -j4 skywalk-check SKYWALK_REGION=RU
+```
+
+For a standalone tree use `make -j4 check SKYWALK_REGION=RU`. Keep the
+same flag for every rebuild and check. Use uppercase country entries from
+`include/RtwStationRules.hpp`. A system SET of `00` always limits TX to
+channels 1–11. A null request clears the override. AP labels such as DB and
+language preferences cannot select a country.
+
+The manifest and kext Info.plist record the configured `station_region` or
+the final `station_default` of US. Debug also records the fallback source
+and effective country. The public release collector accepts the default
+build only. It excludes machine-specific builds and local diagnostic files.
+
 ## Requirements
 
 - Apple Clang, a macOS SDK from Xcode and Python 3.
@@ -12,6 +43,11 @@ The project supplies the WLAN ABI declarations. The builder checks two
 `IONetworkController` slots in the target collection and adds the matching
 method declarations to a generated copy of the SDK header.
 [WLAN ABI evidence](WLAN_ABI.md)
+
+In the combined checkout the builder reads RtwWpaCrypto.hpp and
+RtwWpaCrypto.cpp from the parent project's include and src directories.
+It hashes both inputs and stages them in the generated directory. The
+standalone source archive includes the same files within its own tree.
 
 The build checks the firmware digest before compilation and again in the
 linked Mach-O. The source archive excludes firmware, SDKs, kernel collections

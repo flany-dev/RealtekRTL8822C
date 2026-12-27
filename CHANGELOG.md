@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.1 (unreleased)
+
+- Updated Skywalk to 0.0.2 with WPA2-Personal/CCMP, native password failure
+  reporting, replay checks and GTK rotation.
+- Added non-DFS 5 GHz, HT40, VHT up to 80 MHz, two-stream rate negotiation,
+  firmware rate feedback and per-channel power checks.
+- Added Apple80211 country updates and a build fallback for systems that
+  determine a region without issuing a driver request. Fixed channel 40
+  admission on boards without a recognized country.
+- Kept recent scan observations across passes, revalidated older candidates
+  and restored the associated channel width after off-channel visits.
+- Hardened link loss and session cleanup. Separated TID 0 sequence numbers
+  from non-QoS key replies during group rekeying.
+- Restricted release archive contents and removed local compilation paths
+  from Ethernet debug symbols. No Ethernet data path changes.
+
 ## 0.1.0
 
 - Added the independent native macOS 15 Skywalk source tree and root build

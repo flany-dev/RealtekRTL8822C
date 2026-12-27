@@ -152,6 +152,21 @@ static void policyTests() {
     }
     w = wire(true); assert(RtwJoinRequest::decode(w.data(), w.size(), r) == RtwJoinResult::Ready);
     assert(RtwJoinPolicy::prepare(r, 0, bss(true), p) == RtwJoinResult::Ready);
+    // Native 24H350 WPA2 request, including the nonzero context at +0x210.
+    put32(w.data() + 0x210, 4);
+    assert(RtwJoinRequest::decode(w.data(), w.size(), r) == RtwJoinResult::Ready && r.authContext == 4);
+    assert(RtwJoinPolicy::prepare(r, 0, bss(true), p) == RtwJoinResult::Ready);
+    assert(p.security == RtwJoinPlan::Security::WPA2PSK);
+    auto open = wire();
+    put32(open.data() + 0x210, 4);
+    RtwJoinRequest invalid;
+    assert(RtwJoinRequest::decode(open.data(), open.size(), invalid) == RtwJoinResult::Ready);
+    assert(RtwJoinPolicy::prepare(invalid, 0, bss(), p) == RtwJoinResult::UnsupportedMode);
+    for (uint32_t context : {1U, 2U, 5U, 0x104U}) {
+        invalid = r;
+        invalid.authContext = context;
+        assert(RtwJoinPolicy::prepare(invalid, 0, bss(true), p) == RtwJoinResult::UnsupportedMode);
+    }
     r.rsn[20] = 0x40; // MFPR cannot be implemented by this engine.
     assert(RtwJoinPolicy::prepare(r, 0, bss(true), p) == RtwJoinResult::Security);
     r.rsn[20] = 0x80; // The station must not advertise PMF capability either.
@@ -305,6 +320,89 @@ static void mutationTests() {
         assert(!RtwJoinPolicy::rsnCCMPPSK(w.data(), w.size(), true));
     }
 }
+static void wideTests() {
+    using namespace RtwJoinPolicy;
+    using namespace RtwStationPolicy;
+    assert(RtwWmmParameters::regional(0xffff0000,0,true)==0x00bba42b);
+    assert(RtwWmmParameters::regional(0xffff0000,3,true)==0x003e3222);
+    assert(RtwWmmParameters::regional(0x005e4322,2,true)==0x005e4322);
+    assert(RtwWmmParameters::regional(0xffff0000,0,false)==0xffff0000);
+    const auto ru = code('R','U'), us = code('U','S');
+    assert(vhtRates(0xfffa,0xfffe,2) == 0x003ff000);
+    assert(vhtRates(0xfffa,0xfffa,0) == 0x7fdff000);
+    assert(vhtRates(0xfffa,0xffff,2) == 0);
+    for (unsigned primary : {36,40,44,48,149,153,157,161}) {
+        const uint8_t ch = primary, center = ch < 100 ? 42 : 155;
+        const uint8_t index = ch+6 == center ? 4 : ch+2 == center ? 2 : ch == center+2 ? 1 : 3;
+        auto beacon = bss();
+        auto w = wire(false);
+        beacon.metadata.channel = ch;
+        put16(w.data()+0x228,0xd000|ch);
+        RtwJoinRequest request;
+        assert(RtwJoinRequest::decode(w.data(),w.size(),request)==RtwJoinResult::Ready);
+        const uint8_t rates[] = {1,8,0x8c,18,0x98,36,0xb0,72,96,108};
+        memcpy(beacon.ies+5,rates,sizeof(rates));
+        beacon.metadata.ie_len = 15;
+        auto append = [&](const uint8_t *ie) {
+            memcpy(beacon.ies+beacon.metadata.ie_len,ie,ie[1]+2);
+            beacon.metadata.ie_len += ie[1]+2;
+        };
+        uint8_t ht[28]; htCapability(ht,true); append(ht);
+        const uint8_t htOp[24] = {61,22,ch,uint8_t(index == 4 || index == 1 ? 5 : 7)};
+        const uint8_t vhtOp[] = {192,5,1,center,0,0xff,0xff};
+        const uint8_t wmm[] = {221,7,0,0x50,0xf2,2,0,1,0};
+        append(htOp); append(StationVhtIE); append(vhtOp); append(wmm);
+        const uint8_t country[] = {7,6,'D','B',' ',uint8_t(ch<100 ? 36 : 149),4,20};
+        append(country);
+        RtwJoinPlan plan;
+        assert(prepare(request,0,beacon,plan)==RtwJoinResult::Ready && plan.width.bw==2 && plan.vht);
+        RtwTxPower::Efuse board = {};
+        for (auto &path : board.path) for (auto &v : path.base) v=80;
+        const auto localCountry = ch<100 ? ru : us;
+        assert(constrain(plan,board,localCountry,beacon.ies,beacon.metadata.ie_len));
+        assert(plan.width.center==center && plan.width.index==index && plan.width.bw==2);
+        RtwChannel20 config;
+        assert(RtwChannel20::make(center,1,2,index,config));
+        assert(config.rfBits == ((center==42 ? 0x11100U : 0x51100U)|center));
+        assert(plan.width.dataSC() == (index | (index==4 || index==2 ? 0xa0 : 0x90)));
+        RtwJoin j;
+        assert(j.begin(plan,local,0));
+        auto gen = j.generation();
+        assert(j.submitted(gen,true,1) && j.receive(gen,reply(0xb0).data(),30,2));
+        uint8_t frame[RtwJoin::FrameBytes];
+        auto n = j.frame(gen,frame,sizeof(frame));
+        assert(std::search(frame,frame+n,StationVhtIE,StationVhtIE+14) != frame+n);
+        assert(j.submitted(gen,true,3));
+        memcpy(frame,reply(0x10).data(),30);
+        memcpy(frame+30,beacon.ies+5,beacon.metadata.ie_len-5);
+        // The peer may narrow the operation or limit NSS in its response.
+        auto narrower = j;
+        auto single = j;
+        auto malformed = j;
+        const auto responseBytes = 25+beacon.metadata.ie_len;
+        auto *htResponse = frame + 30 + sizeof(rates);
+        auto *vhtResponse = htResponse + sizeof(ht) + sizeof(htOp);
+        auto *operation = vhtResponse + sizeof(StationVhtIE);
+        operation[2] = 0;
+        assert(narrower.receive(gen,frame,responseBytes,4) && narrower.width().bw == 1);
+        operation[2] = 1;
+        vhtResponse[6] = 0xfe;
+        assert(single.receive(gen,frame,responseBytes,4) && single.vhtMask() == 0x003ff000);
+        vhtResponse[6] = 0xfa;
+        htResponse[2] &= ~2U;
+        assert(malformed.receive(gen,frame,responseBytes,4) && malformed.width().bw == 0 &&
+               malformed.vhtMask() == 0x7fdff000);
+        htResponse[2] |= 2;
+        assert(j.receive(gen,frame,responseBytes,4));
+        assert(j.htNegotiated() && j.shortGI() && j.width().bw==2 && j.vhtMask()==0xfffff000);
+        board.path[0].wide=255;
+        assert(constrain(plan,board,localCountry,beacon.ies,beacon.metadata.ie_len) && plan.width.bw==1);
+        assert(plan.width.valid(ch) && !plan.vht);
+        beacon.ies[beacon.metadata.ie_len-3]=ch;
+        beacon.ies[beacon.metadata.ie_len-2]=1;
+        assert(constrain(plan,board,localCountry,beacon.ies,beacon.metadata.ie_len) && !plan.width.bw);
+    }
+}
 static void htNegotiationTests() {
     auto bHt = bss(false);
     const uint8_t apHtCap[] = {
@@ -329,6 +427,16 @@ static void htNegotiationTests() {
     assert(RtwJoinRequest::decode(w.data(), w.size(), r) == RtwJoinResult::Ready);
     RtwJoinPlan p;
     assert(RtwJoinPolicy::prepare(r, 0, bHt, p) == RtwJoinResult::Ready);
+    auto wide = bHt;
+    const uint8_t htOp[24] = {61,22,6,5};
+    memcpy(wide.ies + wide.metadata.ie_len,htOp,sizeof(htOp));
+    wide.metadata.ie_len += sizeof(htOp);
+    RtwJoinPlan widePlan;
+    assert(RtwJoinPolicy::prepare(r,0,wide,widePlan) == RtwJoinResult::Ready);
+    assert(!widePlan.vht && widePlan.width.bw == 1 && widePlan.width.center == 8);
+    auto intolerant = wide;
+    intolerant.ies[bHt.metadata.ie_len-sizeof(apWmm)-sizeof(apHtCap)+3] |= 0x40;
+    assert(RtwJoinPolicy::prepare(r,0,intolerant,widePlan)==RtwJoinResult::Ready && !widePlan.width.bw);
     assert(p.htSupported && p.apHtMcs0 == 0xff && p.apHtMcs1 == 0x0f);
 
     RtwJoin j;
@@ -369,7 +477,7 @@ static void htNegotiationTests() {
     memcpy(resp.data() + rlen, apWmm, sizeof(apWmm)); rlen += sizeof(apWmm);
     assert(j.receive(gen, resp.data(), rlen, 4));
     assert(j.phase() == RtwJoin::Phase::Associated);
-    assert(j.htNegotiated() && j.htMcs0() == 0xff && j.htMcs1() == 0x0f && j.htSgi20());
+    assert(j.htNegotiated() && j.htMcs0() == 0xff && j.htMcs1() == 0x0f && j.shortGI());
     assert(j.htAmpduParams() == 0x17);
     const auto edca = RtwWmmParameters::decode(apWmm + 2, 24, 11, 0x400);
     assert(edca.slotUS == 9 && edca.ac[0] == 0xa425 && edca.ac[3] == 0x002f321c);
@@ -394,6 +502,6 @@ static void htNegotiationTests() {
 }
 int main() {
     decodeTests(); policyTests(); frameTests(); stateTests(); rxRejectionTests(); mutationTests();
-    htNegotiationTests();
-    puts("join: 7 groups passed; native bounds/ownership, policy/cache, frames, HT20/WMM, lifecycle, RX rejection, 16000 mutations");
+    wideTests(); htNegotiationTests();
+    puts("Join tests passed including HT/VHT, WMM, lifecycle, RX rejection and 16000 mutations");
 }

@@ -22,9 +22,17 @@ jobs:
           git clone https://github.com/lwfinger/rtw88.git ../rtw88
           git -C ../rtw88 checkout a56bcd26e770257612a0803249cbd4095fc6feca
       - name: Build, test, reproduce and package
-        run: make release-check
+        id: package
+        run: |
+          make release-check
+          echo "version=$(cat VERSION)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         with:
           name: RealtekRTL8822C-${{ github.sha }}
-          path: build/package/
+          path: |
+            build/package/RealtekRTL8822C-${{ steps.package.outputs.version }}.zip
+            build/package/RealtekRTL8822C-${{ steps.package.outputs.version }}.sha256
+            build/package/RealtekRTL8822C-${{ steps.package.outputs.version }}-Debug.zip
+            build/package/RealtekRTL8822C-${{ steps.package.outputs.version }}-Release.zip
+            build/package/RealtekRTL8822CMenu-${{ steps.package.outputs.version }}.zip
           if-no-files-found: error

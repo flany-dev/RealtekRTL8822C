@@ -2,7 +2,7 @@
 
 This procedure covers scan and association, queue and DMA progress, and
 lifecycle behavior across 2.4 GHz HT20 and 5 GHz VHT80. For native Wi-Fi,
-use the [Skywalk qualification scope](../SKYWALK.md#tested-hardware-and-capabilities).
+use the [Skywalk qualification scope](../SKYWALK.md#experimental-changes-for-v011).
 
 See [BLUETOOTH_COEXISTENCE_AUDIT.md](BLUETOOTH_COEXISTENCE_AUDIT.md) for the
 static scope and limitations of the Bluetooth coexistence review.

@@ -3,7 +3,7 @@
 
 #include "RtwPassiveScan.hpp"
 
-// RTL8822C 20 MHz band fields, from the local rtw88 behavioral reference.
+// RTL8822C 20/40/80 MHz band fields, from the local rtw88 behavioral reference.
 // Values are unshifted, as consumed by write32Mask. Not an Apple ABI record.
 struct RtwChannel20 {
     struct Field { uint32_t address, mask, value; };
@@ -16,7 +16,12 @@ struct RtwChannel20 {
                      uint8_t primary, RtwChannel20 &out) {
         bool allowed = false;
         for (uint8_t c : kRtwPassiveScanChannels) allowed |= c == channel;
-        if (!allowed || bandwidth != 0 || primary != 0 || (flags & ~1U) ||
+        if (bandwidth) {
+            if (channel > 255 || RtwStationPolicy::slot(channel,bandwidth) == 255 ||
+                !primary || primary > (1U << bandwidth)) return false;
+            allowed = true;
+        }
+        if (!allowed || (!bandwidth && primary) || (flags & ~1U) ||
             (channel <= 13 && (flags & 1U))) return false;
         bool five = channel > 14;
         uint32_t agc = !five ? 6 : channel <= 64 ? 1 : channel <= 144 ? 2 : 3;
@@ -33,7 +38,7 @@ struct RtwChannel20 {
         value.fields[6] = {0x41ac, 0x1f0, agc};
         value.fields[7] = {0x0808, 0x70, five || channel == 13 ? 3U : 1U};
         value.fields[8] = {0x0c30, 0xfff, sco};
-        value.rfBits = channel | 0x3000U;
+        value.rfBits = channel | ((3U-bandwidth) << 12);
         // rtw88 main.h bands: 100..144 and 149..177. The historical
         // RF18_RFSI_GT_CH140 name does not define the upper-band boundary.
         if (five) value.rfBits |= 0x10100U | (channel >= 149 ? 0x40000U :

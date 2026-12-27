@@ -515,6 +515,17 @@ static void cacheDedupFreshnessAndOwnership() {
     cache->copyFresh(*batch, 0, 30200); assert(batch->count == 1);
     assert(batch->entries[0].result.metadata.bssid[5] == 2);
     cache->copyFresh(*batch, 0, 30201); assert(batch->count == 0);
+    cache->copyVisible(*batch, 30201); assert(batch->count == 2);
+    RtwRxScanResult24G720 stale = {};
+    assert(!cache->copyCandidate(b.metadata.bssid, 30201, stale));
+    bool wait = false;
+    assert(cache->copyCandidate(b.metadata.bssid, 30201, stale, &wait) && wait);
+    assert(cache->copyCandidate(b.metadata.bssid, 30200, stale, &wait) && !wait);
+    assert(!cache->copyCandidate(b.metadata.bssid, 90201, stale, &wait));
+    cache->copyVisible(*batch, 90200); assert(batch->count == 1);
+    assert(batch->entries[0].capturedMS == 200);
+    cache->copyVisible(*batch, 90201); assert(!batch->count);
+    cache->copyVisible(*batch, 99); assert(!batch->count);
 
     cache->copyFresh(*batch, 100, 200);
     auto preserved = std::make_unique<RtwRxScanCache::Batch>(*batch);

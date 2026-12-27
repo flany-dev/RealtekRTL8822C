@@ -15,12 +15,22 @@ from check_skywalk_vtable import (KC_SHA256_BY_BUILD, MachO, check_image,
 
 
 FIRMWARE_SHA256 = '3deecb31210986d98cdbfb000391e08d602a6eee4ffc883969faa2b907ab03ba'
-NOTICE_FILES = ('LICENSE', 'THIRD_PARTY_NOTICES.md', 'licenses/rtw88-BSD-3-Clause', 'licenses/Realtek-firmware')
+NOTICE_FILES = ('LICENSE', 'THIRD_PARTY_NOTICES.md', 'licenses/rtw88-BSD-3-Clause', 'licenses/Realtek-firmware', 'licenses/wireless-regdb')
 FIRMWARE_SIZE = 202600
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def supported_region(region):
+    return isinstance(region, str) and re.fullmatch('[A-Z]{2}|00', region) and (
+        '{"' + region + '",' in (ROOT / 'include/RtwStationRules.hpp').read_text())
+
+
 def check_notices(contents):
+    expected = {'MacOS/RTL8822CSkywalk', 'Info.plist', *('Resources/' + name for name in NOTICE_FILES)}
+    entries = list(contents.rglob('*'))
+    require(not any(p.is_symlink() for p in entries) and
+            {p.relative_to(contents).as_posix() for p in entries if not p.is_dir()} == expected,
+            'unexpected bundle contents')
     for name in NOTICE_FILES:
         path = contents / 'Resources' / name
         require(path.is_file() and not path.is_symlink() and path.read_bytes() == (ROOT / name).read_bytes(),
@@ -226,6 +236,11 @@ def main():
             # Both must describe the same kernel, arch, profile and build.
             stored = info['RTL8822CTarget']
             target['firmware_sha256'] = FIRMWARE_SHA256
+            if 'station_region' in stored:
+                require(supported_region(stored['station_region']), 'invalid station region')
+                target['station_region'] = stored['station_region']
+            elif 'station_default' in stored:
+                target['station_default'] = 'US'
             origin = stored['build_source']
             require(origin in ('SystemVersion.plist', 'recorded KC digest', 'explicit ABI_BUILD'),
                     'unknown build provenance')

@@ -29,6 +29,8 @@ def add_file(archive: zipfile.ZipFile, path: pathlib.Path, name: str) -> None:
 
 
 def create_archive(source: pathlib.Path, output: pathlib.Path) -> None:
+    if source.is_symlink():
+        raise ValueError(f"unexpected release symlink: {source}")
     source = source.resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
     root = source.name
@@ -36,6 +38,8 @@ def create_archive(source: pathlib.Path, output: pathlib.Path) -> None:
         add_directory(archive, root)
         for path in sorted(source.rglob("*"), key=lambda item: item.as_posix()):
             relative = pathlib.PurePosixPath(root, *path.relative_to(source).parts)
+            if path.is_symlink():
+                raise ValueError(f"unexpected release symlink: {relative}")
             if path.is_dir():
                 add_directory(archive, relative.as_posix())
             elif path.is_file():

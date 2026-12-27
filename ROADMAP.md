@@ -3,7 +3,7 @@
 This roadmap describes public release scope. Detailed development history and
 machine-specific diagnostic evidence are intentionally excluded.
 
-Last updated 2026-12-24.
+Last updated 2026-12-27.
 
 ## v0.0.1 - complete
 
@@ -136,12 +136,16 @@ discovery, and Open 2.4 GHz HT20 station operation. Its Debug and Release
 binaries are qualified on macOS 15.8.5 (`24H350`). Build tooling selects
 and validates the destination ABI. See the [Skywalk guide](SKYWALK.md).
 
-## v0.1.1 - in preparation
+## v0.1.1 - release candidate
 
-The next release plans to expand Skywalk on macOS 15 with WPA2-Personal
-association using CCMP and support for 5 GHz networks. Hardware validation
-will cover connection and bidirectional traffic, plus regression testing
-on Open 2.4 GHz networks.
+Skywalk 0.0.2 implements WPA2-Personal/CCMP, non-DFS 5 GHz, HT20/40,
+VHT20/40/80, connected scanning, native country changes and a configurable
+fallback on macOS 15. Earlier Debug builds joined WPA2 on both bands and
+carried protected 2.4 GHz traffic at HT40. A boot without a country request
+exposed a pre-authentication rejection on channel 40. The fix now has host
+coverage. Verify both profiles on hardware with DHCP, bidirectional traffic,
+GTK rotation and a return to Open 2.4 GHz after a band change. See the
+[Skywalk test matrix](SKYWALK.md#experimental-changes-for-v011).
 
 ## Later work
 
@@ -152,8 +156,9 @@ of that configuration remains unverified.
 
 ### DFS support for station mode
 
-Planned DFS support covers the driver's STA/client role and uses the region
-selected in macOS Language & Region as its regulatory-policy input.
+Planned DFS support covers the STA/client role. Skywalk can use the Wi-Fi
+country supplied by Apple80211. The Ethernet frontend still needs a source
+for local regulatory policy.
 
 - implement country-specific channel, transmit, and power-limit policy with
   fail-closed behavior for an unavailable or unsupported region;
@@ -169,10 +174,7 @@ selected in macOS Language & Region as its regulatory-policy input.
 In STA/client mode, the access point is responsible for CAC and radar detection
 before and during its DFS operation. The client does not implement AP-mode CAC,
 radar sensing, or channel evacuation; it must honor the AP's channel-switch
-announcement and cease operation when policy or channel state is invalid. The
-macOS region is a user-selected policy input, not a radio-verified location.
-The README must state that users are responsible for selecting a region that
-matches their actual location. AP-mode DFS is not included.
+announcement and cease operation when policy or channel state is invalid. Users must check that the active regulatory profile matches their location. AP-mode DFS is not included.
 
 ### Expanded Wi-Fi security
 

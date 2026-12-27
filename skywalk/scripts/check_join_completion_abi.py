@@ -14,7 +14,7 @@ def check_bss_info_24h32(native, body, root):
     def has(symbol, patterns):
         data = body(symbol)
         for pattern in patterns:
-            require(bytes.fromhex(pattern) in data, f"0x1b1 operand mismatch {symbol}: {pattern}")
+            require(bytes.fromhex(pattern) in data, f"station ABI operand mismatch {symbol}: {pattern}")
 
     def protocol_load(name):
         prefix = f"{len(name)}{name}E"
@@ -22,6 +22,69 @@ def check_bss_info_24h32(native, body, root):
         require(len(indices) == 1, "missing or ambiguous IOUC selector: " + name)
         return "488b80" + struct.pack("<I", indices[0] * 8).hex()
 
+    has("__Z25apple80211getCOUNTRY_CODEP23IO80211SkywalkInterfaceP28apple80211_country_code_data",
+        ["be33000000", "488b89e80c0000"])
+    has("__ZN16AppleBCMWLANCore15getCOUNTRY_CODEEP23IO80211SkywalkInterfaceP28apple80211_country_code_data",
+        ["884206", "66894a04"])
+    has("__Z25apple80211setCOUNTRY_CODEP23IO80211SkywalkInterfaceP28apple80211_country_code_data",
+        ["be33000000", "488b89f00c0000"])
+    has("__ZN16AppleBCMWLANCore29handleCountryCodeChangedEventEP14wl_event_msg_t",
+        ["ba0b000000", "41b901000000"])
+    has("__ZN16AppleBCMWLANCore7getRATEEP20apple80211_rate_data", ["894308"])
+    has("__ZN16AppleBCMWLANCore6getMCSEP19apple80211_mcs_data", ["41894704"])
+    has("__ZN16AppleBCMWLANCore10getMCS_VHTEP23apple80211_mcs_vht_data",
+        ["41894e04", "41894e08", "41c7460c50000000", "41895610"])
+    has("__ZN16AppleBCMWLANCore17getGUARD_INTERVALEP30apple80211_guard_interval_data", ["41c7460420030000"])
+    has("__ZN16AppleBCMWLANCore17getVHT_CAPABILITYEP25apple80211_vht_capability",
+        ["48894604", "89560c", "66894e10"])
+    # CHANNELS_INFO copies the block starting at +0x4d08. The private
+    # getter below reads the same country's fields into 8-byte WCL entries.
+    has("__ZL14getChannelInfoP17IO80211ControllerP23IO80211SkywalkInterfaceP13apple80211reqb",
+        ["4881f920270000", "41b820270000", "bacf000000"])
+    has("__ZN16AppleBCMWLANCore16getCHANNELS_INFOEP24apple80211_channels_info",
+        ["be084d0000", "ba20270000"])
+    has("__ZN16WCLConfigManager15loadChannelInfoEv", ["bf860c0000", "bec1010000", "ba860c0000"])
+    has("__Z30apple80211getWCL_CHANNELS_INFOP23IO80211SkywalkInterfaceP21apple80211ChannelInfo",
+        ["bec1010000", protocol_load("getWCL_CHANNELS_INFO")])
+    has("__ZN16AppleBCMWLANCore20getWCL_CHANNELS_INFOEP21apple80211ChannelInfo",
+        ["668986800c0000", "668983820c0000", "888b840c0000", "8883850c0000", "66428904fb", "42884cfb06",
+         "0fb780104d0000", "0fb780144d0000", "420fb7b478164d0000", "428a8c3836500000"])
+    has("__ZN22WCLDeviceConfiguration19setValidChannelInfoEv", ["664183bd840c000000", "450fb764dd04"])
+    has("__Z25ChanSpecGetPrimaryChannel18AppleChannelSpec_t", ["c1e90b", "83e107", "c1ef06", "83e71c"])
+    # Native GET/SET operand checks for the bounded station handlers.
+    has("__ZN16AppleBCMWLANCore19getCOUNTRY_CHANNELSEP31apple80211_country_channel_data",
+        ["410fb74708", "418a470a", "418907", "41894704", "4983c70c", "bac0120000"])
+    has("__ZN16AppleBCMWLANCore24getHW_SUPPORTED_CHANNELSEP27apple80211_sup_channel_data",
+        ["66c786d01200000100", "c786c8120000ffffffff"])
+    has("__ZN16AppleBCMWLANCore30setWCL_SET_SCAN_HOME_AWAY_TIMEEP19scanHomeAndAwayTime", ["8b36"])
+    has("__ZN16AppleBCMWLANCore21setWCL_REAL_TIME_MODEEP29apple80211_wcl_real_time_mode", ["803e00"])
+    has("__ZN16AppleBCMWLANCore12setPOWERSAVEEP25apple80211_powersave_data", ["8b4e04", "83f901"])
+    has("__ZN23AppleBCMWLANJoinAdapter21handleSupplicantEventEP14wl_event_msg_t",
+        ["66c78180020000f603", "81caed030000", "66899182020000"])
+    has("__ZN14WCLJoinRequest18populateJoinStatusER22apple80211_join_status",
+        ["0fb74808", "894b0c", "894b08", "0fb7400a", "8983c8010000"])
+    # Validate the consumer of the overall status, including its actual
+    # jump table entry for supplicant_timeout (1014 -> association result 22).
+    result = body("__ZN17IO80211Controller19getASSOCIATE_RESULTEP23IO80211SkywalkInterfaceP28apple80211_assoc_result_data")
+    branch = result.find(bytes.fromhex("8d8818fcffff83f910"))
+    require(branch >= 0, "missing native 1000..1016 join status dispatch")
+    lea = result.find(bytes.fromhex("488d05"), branch, branch + 32)
+    require(lea >= 0 and result[lea+7:lea+11] == bytes.fromhex("48630c88"), "join status table load changed")
+    table = lea + 7 + struct.unpack_from('<i', result, lea + 3)[0]
+    require(0 <= table <= len(result) - 17*4, "join status table out of bounds")
+    entry = table + struct.unpack_from('<i', result, table + 14*4)[0]
+    require(entry >= 0 and result[entry:entry+7] == bytes.fromhex("c7430416000000"),
+            "native supplicant failure mapping changed")
+
+    # WCL copies an inline 0x94-byte apple80211_key to +0x40 and the
+    # selected RSN IE to +0xd6. Native setKey reads cipher/length/bytes
+    # at key +8/+4/+16. No pointers are retained by the station.
+    has("__ZN14WCLJoinRequest23fillAssocCandidatesListEP25apple80211AssocCandidates29apple80211_battery_save_modesR14wnmStateInfo_tb",
+        ["498d7e40", "ba94000000", "66418986d4000000", "498dbed6000000"])
+    has("__ZN23AppleBCMWLANJoinAdapter11performJoinEP25apple80211AssocCandidates",
+        ["4c8d7b40", "8b4348"])
+    has("__ZN23AppleBCMWLANJoinAdapter6setKeyEP14apple80211_keybPht",
+        ["458b7708", "458b6704", "4983c710"])
     has("__ZN13WCLNetManager9updateBssEbbbR30apple80211_bssid_change_reason", [
         "bf40080000",    # mov edi, 0x840 (output allocation)
         "beb1010000",    # mov esi, 0x1b1 (WCL_BSS_INFO)
@@ -51,6 +114,7 @@ def check_bss_info_24h32(native, body, root):
         "bfe0010000",    # mov edi, 0x1e0 (extended BSS info size)
         "becc010000",    # mov esi, 0x1cc (WCL_EXTENDED_BSS_INFO)
         "babc000000",    # mov edx, 0xbc (rateset/preamble prefix)
+        "498db6dd000000",  # extended BSS RSN starts at +0xdd
         "ba01010000",    # mov edx, 0x101 (RSN IE buffer)
     ])
     has("__ZN13WCLNetManager6linkUpEPv", [
@@ -92,6 +156,16 @@ def check_bss_info_24h32(native, body, root):
     link_vals = re.findall(r"^constexpr uint32_t kWCLDriverLinkStatusInd24H32 = (0x[0-9a-f]+);$", join_header, re.M)
     require(len(link_vals) == 1, "missing literal kWCLDriverLinkStatusInd24H32")
     link_code = int(link_vals[0], 0)
+    config = image.defined["__ZL28gCONFIG_MANAGERCallBackArray"]
+    config_end = min(v for v in image.defined.values() if v > config)
+    callback = "__ZN16WCLConfigManager18countryCodeChangedER20bulletinBoardMessage"
+    matches = []
+    for addr in range(config, config_end - 23, 24):
+        key, target, adj = struct.unpack_from("<QQQ", image.data, image.filepos(addr, 24))
+        if callback in native.names_at.get(native.decode(target), set()):
+            matches.append((key, adj))
+    require(matches == [(0xe00002, 0)] and "kWCLDriverCountryChanged = 0xe0;" in
+            (root / "include/RtwWlanTypes.hpp").read_text(), "country reload event mismatch")
     nm_sym = "__ZL25gNET_MANAGERCallBackArray"
     nm_addr = image.defined[nm_sym]
     nm_end = min(v for v in image.defined.values() if v > nm_addr)

@@ -29,12 +29,73 @@ FIELDS = debug_keys('''
     Power.UpStatus
     Power.AckCount
     Power.AckStatus
+    Country.ReloadHandled
+    Country.WCLCount
+    Country.WCLCode
+    Country.Fallback
+    Country.FallbackSource
+    Country.Requested
+    Country.System
+    Country.Applied
+    RateControl.HtNegotiated
+    RateControl.VhtNegotiated
+    RateControl.WidthMHz
+    RateControl.Center
+    RateControl.PrimaryIndex
+    RateControl.ShortGI
+    RateControl.RateId
+    RateControl.RaMask
     Radio.Requests
     Radio.Requested
     Radio.Status
+    Scan.Cache.ResultCount
+    Scan.Cache.PlannedVisits
+    Scan.Cache.DwellMs
+    Scan.Cache.CompletedChannels
+    Scan.Cache.HomeRestored
+    Scan.Cache.DurationMs
+    Scan.Cache.HardwareStatus
+    Scan.Completion.DeliveredGeneration
+    Scan.Completion.CompletionAccepted
     Join.Admission.DecodeStatus
+    Join.Admission.NeedsBeacon
+    Join.Admission.BeaconConfirmed
+    Join.Failure.Generation
+    Join.Failure.Channel
+    Join.Failure.Associated
+    Join.Failure.WaitingForProof
+    Join.Failure.Outcome
+    Join.Failure.PeerReason
+    Join.Failure.Status
+    Join.Failure.Handled
+    Join.Transaction.State
+    Join.Transaction.Outcome
+    Join.Transaction.CompletionStatus
+    Join.Transaction.CompletionExtended
+    Join.Transaction.CompletionHandled
+    Join.Transaction.PeerReason
+    Join.Admission.KeyCipher
+    Join.Admission.KeyLength
+    Join.Admission.RSNLength
+    Join.Admission.AuthUpper
+    Join.Admission.AuthContext
+    Join.Admission.RSNXELength
+    Join.Admission.Candidates
     Join.Admission.Status
+    Join.Admission.LocalCountry
+    Join.Admission.ChannelAllowed
     Join.Admission.CountryAccepted
+    Join.Admission.PowerValid
+    Radio.TxPowerMatched
+    Radio.TxPowerRefA
+    Radio.TxPowerRefB
+    Security.State
+    Security.LastState
+    Security.LastM2Sent
+    Security.LastMicFailures
+    Security.MicFailures
+    Security.ReplayDrops
+    Security.GroupUpdates
     Join.Admission.SelectedChannel
     Join.Admission.State
     Management.Tx.Attempts
@@ -64,7 +125,26 @@ FIELDS = debug_keys('''
     Link.Connected
     Join.Request.Attempt
     Join.Request.LastRejectStatus
+    Join.Request.LastRejectedAttempt
+    Join.Unsupported.Attempt
+    Join.Unsupported.Status
+    Join.Unsupported.AuthLower
+    Join.Unsupported.AuthUpper
+    Join.Unsupported.AuthContext
+    Join.Unsupported.ExtraAuth
+    Join.Unsupported.Candidates
+    Join.Unsupported.KeyCipher
+    Join.Unsupported.KeyLength
+    Join.Unsupported.RSNLength
+    Join.Unsupported.RSNXELength
+    Join.Unsupported.SelectedChannel
+    Join.Unsupported.LocalCountry
+    Join.Unsupported.ChannelAllowed
+    Join.Unsupported.CountryAccepted
+    Join.Unsupported.PowerValid
     Data.RxLegacyFrames
+    Data.RxVhtFrames
+    RateControl.ReportMbps
     Data.RxHtFrames
     BlockAck.TxRequests
     BlockAck.TxResponses

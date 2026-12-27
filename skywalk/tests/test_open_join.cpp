@@ -325,6 +325,9 @@ static void rxAndBudget() {
     assert(native.build(ap,1,0xe00002c7));
     assert(RtwJoinRequest::u16(native.bytes)==1 && !memcmp(native.bytes+4,ap,6));
     assert(RtwJoinRequest::u32(native.bytes+12)==0xe00002c7);
+    assert(native.buildKeyFailure(ap,15));
+    assert(RtwJoinRequest::u16(native.bytes)==0x3f6 && RtwJoinRequest::u16(native.bytes+2)==0x3ed);
+    assert(native.buildKeyFailure(ap,2) && RtwJoinRequest::u16(native.bytes+2)==0xffff);
     RtwMgmtTransaction diagnostics;
     uint8_t slot[36]={};put32(slot,12);put32(slot+8,1U<<28);slot[24]=0xff;slot[26]=0x0f;slot[34]=0xfc;
     diagnostics.receive(RtwMgmtReport::decode(slot,sizeof(slot)),1);
@@ -544,6 +547,19 @@ static void connectedAndDisconnectLifecycle() {
         assert(j.finishHandoff(h.generation, true, true, 8));
         assert(j.connected() && io.channel == 40);
 
+        // A truncated reason must never be read from the FCS. Ignore
+        // fragmented or protected management frames without PMF support.
+        for (unsigned n : {28U,29U,30U}) {
+            for (unsigned flags : {0U,4U,0x40U,0x80U}) {
+                if (!flags && n == 30) continue;
+                auto raw = response(0xc0,7,40);
+                raw[0] = n;
+                raw[33] = flags;
+                put32(raw.data()+32+n-4,uint32_t(crc32(0,raw.data()+32,n-4)));
+                j.receiveSlot(raw.data(),raw.size(),40,9);
+                assert(j.connected());
+            }
+        }
         receive(j, 0xc0, 9, 7, 40);
         assert(j.stage() == Stage::LinkLost && !j.connected() && j.ownsRadio());
         uint8_t lostBssid[6] = {};
@@ -578,6 +594,16 @@ static void connectedAndDisconnectLifecycle() {
             memset(slot + offset + 4, 0xff, 6);
             memcpy(slot + offset + 10, ap, 6);
             memcpy(slot + offset + 16, ap, 6);
+            auto away = j;
+            away.receiveSlot(slot,sizeof(slot),6,5000);
+            away.step(io,7000,true);
+            assert(!away.connected());
+            auto shortBeacon = j;
+            slot[0] = 39;
+            shortBeacon.receiveSlot(slot,sizeof(slot),11,5000);
+            shortBeacon.step(io,7000,true);
+            assert(!shortBeacon.connected());
+            slot[0] = n;
             j.receiveSlot(slot, sizeof(slot), 11, 5000);
         }
         j.step(io, 7000, true);
@@ -621,11 +647,148 @@ static void connectedAndDisconnectLifecycle() {
         assert(j.stage() == Stage::Exchange && j.ownsRadio());
     }
 }
+static void secureJoin(uint8_t channel) {
+    const uint8_t rsn[] = {48,20,1,0,0,15,172,4,1,0,0,15,172,4,1,0,0,15,172,2,0,0};
+    auto selected = plan(channel);
+    selected.security = RtwJoinPlan::Security::WPA2PSK;
+    selected.capabilities |= 0x10;
+    memcpy(selected.rsn,rsn,sizeof(rsn)); selected.rsnLength = sizeof(rsn);
+    RtwOpenJoin j; IO io;
+    assert(j.begin(selected,station,io.channel,0));
+    j.step(io,1,true);
+    receive(j,0xb0,2,0,channel); report(j,3); io.consume(); j.step(io,4,true);
+    assert(io.submits == 2 && (io.frames.back()[24] & 0x10));
+    assert(!memcmp(io.frames.back().data()+io.frames.back().size()-sizeof(rsn),rsn,sizeof(rsn)));
+    auto slot = response(0x10,0,channel);
+    uint8_t *f = slot.data()+32;
+    f[24] |= 0x10;
+    put32(f+34,uint32_t(crc32(0,f,34)));
+    j.receiveSlot(slot.data(),slot.size(),channel,5);
+    report(j,6); io.consume(); j.step(io,7,true);
+    RtwOpenJoin::Handoff h;
+    assert(j.securing() && !j.bssQueryActive() && !j.takeHandoff(h));
+    assert(j.takeSecuritySetup(h) && !j.bssQueryActive() && !j.takeSecuritySetup(h));
+    assert(!j.finishHandoff(h.generation,true,true,8));
+    j.finishSecurity(h.generation+1,true,8);
+    assert(j.securing() && !j.connected());
+    auto failure = j;
+    failure.finishSecurity(h.generation,false,8);
+    assert(failure.stage()==Stage::Rollback && !failure.takeHandoff(h));
+    auto unverified = j;
+    auto unverifiedIO = io;
+    unverified.invalidateTransmitProfile();
+    unverified.finishSecurity(h.generation,false,8);
+    unverified.step(unverifiedIO,9,true);
+    RtwOpenJoin::Completion rejected;
+    assert(unverified.takeCompletion(rejected) && !rejected.keyExchangeFailed);
+    assert(unverifiedIO.submits == io.submits && unverifiedIO.channel == 6);
+    auto timeout = j;
+    timeout.step(io,7+RtwJoin::PortMS,true);
+    assert(timeout.stage()==Stage::Rollback && timeout.outcome()==Outcome::Timeout);
+    auto cancelled = j;
+    cancelled.abort(8); cancelled.finishSecurity(h.generation,true,9);
+    assert(!cancelled.takeHandoff(h) && !cancelled.connected());
+    auto peerLeft = j;
+    receive(peerLeft,0xc0,8,3,channel);
+    assert(peerLeft.stage()==Stage::Rollback && peerLeft.outcome()==Outcome::PeerLeft);
+    for (uint16_t reason : {0,2,3,14,15}) {
+        for (bool sent : {false,true}) {
+            auto failed = j;
+            auto transport = io;
+            failed.noteKeyProgress(h.generation + 1, !sent,7);
+            if (sent) failed.noteKeyProgress(h.generation,true,7);
+            const uint64_t now = reason ? 8 : 7 + RtwJoin::PortMS;
+            if (reason) receive(failed,0xc0,now,reason,channel);
+            else failed.step(transport,now,true);
+            failed.step(transport,now+1,true);
+            if (failed.stage()==Stage::Departure) {
+                report(failed,now+2); transport.consume(); failed.step(transport,now+3,true);
+            }
+            RtwOpenJoin::Completion c;
+            assert(failed.takeCompletion(c) && c.peerReason == reason);
+            assert(c.channel == channel && c.associated && c.waitingForProof == sent);
+            assert(c.keyExchangeFailed == (sent && reason != 3));
+        }
+    }
+    auto retry = j;
+    retry.noteKeyProgress(h.generation,true,8);
+    for (unsigned i=1; i<=4; ++i) retry.noteKeyProgress(h.generation,true,i*1000);
+    retry.step(io,7+RtwOpenJoin::KeyProofMS,true);
+    assert(retry.securing());
+    retry.step(io,8+RtwOpenJoin::KeyProofMS,true);
+    assert(retry.stage()==Stage::Rollback && retry.outcome()==Outcome::Timeout);
+    auto proofIO = io;
+    const auto expired = 8+RtwOpenJoin::KeyProofMS;
+    retry.step(proofIO,expired+1,true);
+    if (retry.stage()==Stage::Departure) {
+        report(retry,expired+2); proofIO.consume(); retry.step(proofIO,expired+3,true);
+    }
+    RtwOpenJoin::Completion completion;
+    RtwJoinFailure24G720 event;
+    assert(retry.takeCompletion(completion) && !completion.abort && completion.keyExchangeFailed);
+    assert(event.buildKeyFailure(completion.bssid,completion.peerReason));
+    assert(RtwJoinRequest::u16(event.bytes)==1014 && RtwJoinRequest::u16(event.bytes+2)==1005);
+    assert(!retry.takeCompletion(completion));
+    j.finishSecurity(h.generation,true,9);
+    assert(j.takeHandoff(h) && !j.connected());
+    auto bss = makeOpenCandidate(channel);
+    RtwRxScanResult24G720 copy;
+    assert(!j.copyAssociatedBss(bss,&copy,sizeof(copy)));
+    bss.metadata.cap_info |= 0x10;
+    memcpy(bss.ies+bss.metadata.ie_len,rsn,sizeof(rsn)); bss.metadata.ie_len += sizeof(rsn);
+    assert(j.copyAssociatedBss(bss,&copy,sizeof(copy)));
+    uint8_t ext[RtwOpenJoin::ExtendedBssBytes];
+    assert(j.copyExtendedBssInfo(ext,sizeof(ext)) && !memcmp(ext+0xdd,rsn,sizeof(rsn)));
+    assert(j.finishHandoff(h.generation,true,true,10) && j.connected());
+    assert(j.airPhase()==RtwJoin::Phase::Authorized);
+    auto revoked = j;
+    auto before = io.submits;
+    revoked.revokeChannel(11);
+    assert(!revoked.connected() && !revoked.bssQueryActive());
+    revoked.step(io,12,true);
+    uint8_t lost[6]; uint16_t reason = 0;
+    assert(revoked.takeLinkLost(lost,reason) && reason == 1 && !memcmp(lost,ap,6));
+    assert(!revoked.active() && io.submits == before);
+    io.channel = channel;
+    assert(j.disconnect(11)); j.step(io,12,true);
+    report(j,13); io.consume(); j.step(io,14,true);
+    assert(!j.active() && io.channel==6);
+    assert(j.begin(plan(6),station,6,15)); j.step(io,16,true);
+    assert(j.stage()==Stage::Exchange && j.plan().security==RtwJoinPlan::Security::Open && !j.plan().rsnLength);
+}
+
+static void revalidateVisibleCandidate() {
+    RtwOpenJoin j; IO io;
+    auto p = plan(11);
+    assert(j.begin(p, station, io.channel, 0, false, true));
+    assert(!j.confirmBeacon(p));
+    j.step(io,1,true);
+    assert(j.waitingForBeacon() && io.channel == 11 && !io.submits);
+    auto other = p;
+    other.bssid[5] ^= 1;
+    assert(!j.confirmBeacon(other));
+    other = p; other.security = RtwJoinPlan::Security::WPA2PSK;
+    assert(!j.confirmBeacon(other));
+    j.step(io,RtwOpenJoin::DrainMS,true);
+    assert(!io.submits && j.waitingForBeacon());
+    j.step(io,RtwOpenJoin::DrainMS+1,true);
+    RtwOpenJoin::Completion c;
+    assert(j.takeCompletion(c) && c.outcome==Outcome::Timeout && !c.keyExchangeFailed);
+    assert(!io.submits && io.channel == 6 && !j.confirmBeacon(p));
+    assert(j.begin(p,station,io.channel,500,false,true));
+    j.step(io,501,true);
+    assert(j.confirmBeacon(p) && !j.confirmBeacon(p));
+    j.step(io,502,true);
+    assert(io.submits==1 && j.stage()==Stage::Exchange);
+}
+
 int main() {
+    revalidateVisibleCandidate();
+    for (auto ch : RtwStationPolicy::Channels) secureJoin(ch);
     countryAdmission();
     for(unsigned i=0;i<4;++i)for(uint8_t ch:{uint8_t(11),uint8_t(40)})success(i,ch);
     rejectionAndRetry();cancellationAndFaults();rxAndBudget();associatedBssQuery();
     extendedBssAndTrafficQueries();
     connectedAndDisconnectLifecycle();
-    puts("open join: both bands, RX/report/DMA orderings, retry, AP rejection, cancel, departure, faults, token exhaustion, 0x1b1/0x1cc/0x1b2 queries, Gate 1 connected/link-lost teardown and 20000 RX mutations passed");
+    puts("Open and WPA2 join: security gating, timeout, return to Open, both bands, RX/report/DMA orderings, retry, AP rejection, cancel, departure, faults, token exhaustion, 0x1b1/0x1cc/0x1b2 queries, Gate 1 connected/link-lost teardown and 20000 RX mutations passed");
 }

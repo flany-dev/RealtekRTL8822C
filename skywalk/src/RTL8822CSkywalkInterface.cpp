@@ -358,7 +358,7 @@ IOReturn RTL8822CSkywalkInterface::getCHANNEL(apple80211_channel_data *data) {
     data->version = 1;
     data->channel.version = 1;
     data->channel.channel = ch;
-    data->channel.flags = APPLE80211_C_FLAG_2GHZ | APPLE80211_C_FLAG_20MHZ;
+    data->channel.flags = controller->channelFlags(ch);
     return kIOReturnSuccess;
 }
 
@@ -375,8 +375,11 @@ IOReturn RTL8822CSkywalkInterface::getTXPOWER(apple80211_txpower_data *data) {
 
 IOReturn RTL8822CSkywalkInterface::getRATE(apple80211_rate_data *data) {
     if (!data) return kIOReturnBadArgument;
-    // Association capabilities and the initial descriptor rate are not a TX rate report.
-    return kIOReturnUnsupported;
+    auto *controller = OSDynamicCast(RTL8822CSkywalk, getProvider());
+    RtwTxRate rate;
+    if (!controller || !controller->txRate(rate)) return kIOReturnNotReady;
+    *data = {1,1,rate.mbps};
+    return kIOReturnSuccess;
 }
 
 IOReturn RTL8822CSkywalkInterface::getOP_MODE(apple80211_opmode_data *data) {
@@ -403,16 +406,15 @@ IOReturn RTL8822CSkywalkInterface::getRSSI(apple80211_rssi_data *data) {
 
 IOReturn RTL8822CSkywalkInterface::getSUPPORTED_CHANNELS(apple80211_sup_channel_data *data) {
     if (!data) return kIOReturnBadArgument;
-    bzero(data, sizeof(*data));
+    auto *controller = OSDynamicCast(RTL8822CSkywalk, getProvider());
+    if (!controller) return kIOReturnNotReady;
+    const auto local = controller->stationCountry();
+    bzero(data,sizeof(*data));
     data->version = 1;
-    uint32_t count = 0;
     for (auto ch : RtwStationPolicy::Channels) {
-        auto &out = data->supported_channels[count++];
-        out.version = 1;
-        out.channel = ch;
-        out.flags = APPLE80211_C_FLAG_2GHZ | APPLE80211_C_FLAG_20MHZ;
+        if (RtwStationPolicy::visible(ch,local))
+            data->supported_channels[data->num_channels++] = {1,ch,rtwChannelFlags20(ch)};
     }
-    data->num_channels = count;
 #if RTW_SKYWALK_DEBUG
     if (auto provider = getProvider()) { provider->setProperty("RTL8822C.Debug.Interface.GetSupportChannelsCalled", true); }
 #endif
@@ -420,11 +422,21 @@ IOReturn RTL8822CSkywalkInterface::getSUPPORTED_CHANNELS(apple80211_sup_channel_
 }
 
 IOReturn RTL8822CSkywalkInterface::getGUARD_INTERVAL(apple80211_guard_interval_data *data) {
-    return data ? kIOReturnUnsupported : kIOReturnBadArgument;
+    if (!data) return kIOReturnBadArgument;
+    auto *controller = OSDynamicCast(RTL8822CSkywalk, getProvider());
+    RtwTxRate rate;
+    if (!controller || !controller->txRate(rate) || !rate.gi) return kIOReturnNotReady;
+    *data = {1,rate.gi};
+    return kIOReturnSuccess;
 }
 
 IOReturn RTL8822CSkywalkInterface::getMCS(apple80211_mcs_data *data) {
-    return data ? kIOReturnUnsupported : kIOReturnBadArgument;
+    if (!data) return kIOReturnBadArgument;
+    auto *controller = OSDynamicCast(RTL8822CSkywalk, getProvider());
+    RtwTxRate rate;
+    if (!controller || !controller->txRate(rate) || !rate.streams) return kIOReturnNotReady;
+    *data = {1,rate.mcs};
+    return kIOReturnSuccess;
 }
 
 IOReturn RTL8822CSkywalkInterface::getPOWER_DEBUG_INFO(apple80211_power_debug_info *data) { (void)data; return kIOReturnUnsupported; }
@@ -434,11 +446,18 @@ IOReturn RTL8822CSkywalkInterface::getHT_CAPABILITY(apple80211_ht_capability *da
     static_assert(offsetof(apple80211_ht_capability, hc_id) == 4 &&
                   sizeof(*data) == 4 + sizeof(RtwJoinPolicy::StationHt20IE), "24H32 HT output");
     data->version = 1;
-    memcpy(reinterpret_cast<uint8_t *>(data) + 4, RtwJoinPolicy::StationHt20IE, sizeof(RtwJoinPolicy::StationHt20IE));
+    RtwJoinPolicy::htCapability(reinterpret_cast<uint8_t *>(data)+4,true);
     return kIOReturnSuccess;
 }
 
-IOReturn RTL8822CSkywalkInterface::getMCS_VHT(apple80211_mcs_vht_data *data) { (void)data; return kIOReturnUnsupported; }
+IOReturn RTL8822CSkywalkInterface::getMCS_VHT(apple80211_mcs_vht_data *data) {
+    if (!data) return kIOReturnBadArgument;
+    auto *controller = OSDynamicCast(RTL8822CSkywalk, getProvider());
+    RtwTxRate rate;
+    if (!controller || !controller->txRate(rate) || !rate.vht) return kIOReturnNotReady;
+    *data = {1,rate.mcs,rate.streams,rate.mhz,rate.gi};
+    return kIOReturnSuccess;
+}
 
 IOReturn RTL8822CSkywalkInterface::getCHANNELS_INFO(apple80211_channels_info *data) {
     return getCOUNTRY_CHANNELS_INFO(data);
@@ -446,7 +465,9 @@ IOReturn RTL8822CSkywalkInterface::getCHANNELS_INFO(apple80211_channels_info *da
 
 IOReturn RTL8822CSkywalkInterface::getVHT_CAPABILITY(apple80211_vht_capability *data) {
     if (!data) return kIOReturnBadArgument;
-    return kIOReturnUnsupported;
+    data->version = 1;
+    memcpy(data->ie,RtwJoinPolicy::StationVhtIE,sizeof(data->ie));
+    return kIOReturnSuccess;
 }
 
 IOReturn RTL8822CSkywalkInterface::getROAM_PROFILE(apple80211_roam_profile_all_bands *data) { (void)data; return kIOReturnUnsupported; }
@@ -457,7 +478,24 @@ IOReturn RTL8822CSkywalkInterface::getDBG_GUARD_TIME_PARAMS(apple80211_dbg_guard
 
 IOReturn RTL8822CSkywalkInterface::getLEAKY_AP_STATS_MODE(apple80211_leaky_ap_setting *data) { (void)data; return kIOReturnUnsupported; }
 
-IOReturn RTL8822CSkywalkInterface::getCOUNTRY_CHANNELS(apple80211_country_channel_data *data) { (void)data; return kIOReturnUnsupported; }
+IOReturn RTL8822CSkywalkInterface::getCOUNTRY_CHANNELS(apple80211_country_channel_data *data) {
+    if (!data) return kIOReturnBadArgument;
+    auto *controller = OSDynamicCast(RTL8822CSkywalk, getProvider());
+    if (!controller) return kIOReturnNotReady;
+    const auto local = controller->stationCountry();
+    const auto country = RtwStationPolicy::normalize(data->country[0], data->country[1]);
+    const auto requested = country ? country : local;
+    if (!RtwStationPolicy::profile(requested)) return kIOReturnUnsupported;
+    data->version = 1;
+    data->num_channels = 0;
+    data->reserved = 0;
+    bzero(data->channels, sizeof(data->channels));
+    for (auto ch : RtwStationPolicy::Channels) {
+        if (!RtwStationPolicy::countryChannel(ch, requested, local)) continue;
+        data->channels[data->num_channels++] = {1, ch, rtwChannelFlags20(ch)};
+    }
+    return kIOReturnSuccess;
+}
 
 IOReturn RTL8822CSkywalkInterface::getPRIVATE_MAC(apple80211_private_mac_data *data) { (void)data; return kIOReturnUnsupported; }
 
@@ -471,7 +509,14 @@ IOReturn RTL8822CSkywalkInterface::getTKO_PARAMS(apple80211_tko_params *data) { 
 
 IOReturn RTL8822CSkywalkInterface::getTKO_DUMP(apple80211_tko_dump *data) { (void)data; return kIOReturnUnsupported; }
 
-IOReturn RTL8822CSkywalkInterface::getHW_SUPPORTED_CHANNELS(apple80211_sup_channel_data *data) { (void)data; return kIOReturnUnsupported; }
+IOReturn RTL8822CSkywalkInterface::getHW_SUPPORTED_CHANNELS(apple80211_sup_channel_data *data) {
+    if (!data) return kIOReturnBadArgument;
+    bzero(data,sizeof(*data));
+    data->version = 1;
+    for (auto ch : RtwStationPolicy::Channels)
+        data->supported_channels[data->num_channels++] = {1,ch,rtwChannelFlags20(ch)};
+    return kIOReturnSuccess;
+}
 
 IOReturn RTL8822CSkywalkInterface::getBTCOEX_PROFILE(apple80211_btcoex_profile *data) { (void)data; return kIOReturnUnsupported; }
 
@@ -519,14 +564,22 @@ IOReturn RTL8822CSkywalkInterface::getDYNSAR_DETAIL(apple80211_dynsar_detail *da
 
 IOReturn RTL8822CSkywalkInterface::getCOUNTRY_CHANNELS_INFO(apple80211_channels_info *data) {
     if (!data) return kIOReturnBadArgument;
+    auto *controller = OSDynamicCast(RTL8822CSkywalk, getProvider());
+    if (!controller) return kIOReturnNotReady;
+    const auto local = controller->stationCountry();
     auto *ci = data;
-    bzero(ci, sizeof(*ci));
+    // Only populate the proven common prefix of CHANNELS_INFO and
+    // COUNTRY_CHANNELS_INFO. The optional trailing metadata is opaque.
+    bzero(ci, offsetof(apple80211_channels_info,reserved4be));
     ci->version = 1;
+    ci->country[0] = uint8_t(local);
+    ci->country[1] = uint8_t(local >> 8);
     uint16_t count = 0;
-    for (auto ch : RtwStationPolicy::Channels) {
-        ci->chan_spec[count] = 0x1000U | ch;
+    RtwStationPolicy::channelInfo(local,[&](uint8_t ch, RtwStationPolicy::Width width) {
+        if (count >= 400) return;
+        ci->chan_spec[count] = width.appleSpec();
         ci->chan_num[count++] = ch;
-    }
+    });
     ci->num_chan_specs = count;
     return kIOReturnSuccess;
 }
@@ -564,7 +617,26 @@ IOReturn RTL8822CSkywalkInterface::getWCL_GET_TX_BLANKING_STATUS(unsigned int *d
 
 IOReturn RTL8822CSkywalkInterface::getHE_COUNTERS(apple80211_he_counters_ctl *data) { (void)data; return kIOReturnUnsupported; }
 
-IOReturn RTL8822CSkywalkInterface::getWCL_CHANNELS_INFO(apple80211ChannelInfo *data) { (void)data; return kIOReturnUnsupported; }
+IOReturn RTL8822CSkywalkInterface::getWCL_CHANNELS_INFO(apple80211ChannelInfo *data) {
+    if (!data) return kIOReturnBadArgument;
+    auto *controller = OSDynamicCast(RTL8822CSkywalk,getProvider());
+    if (!controller) return kIOReturnNotReady;
+    const auto country = controller->stationCountry();
+    bzero(data,sizeof(*data));
+    data->country[0] = uint8_t(country);
+    data->country[1] = uint8_t(country >> 8);
+    RtwStationPolicy::channelInfo(country,[&](uint8_t ch, RtwStationPolicy::Width width) {
+        if (data->count >= 400) return;
+        auto &entry = data->entries[data->count++];
+        entry.spec = width.appleSpec();
+        entry.primary = ch;
+    });
+#if RTW_SKYWALK_DEBUG
+    controller->setProperty("RTL8822C.Debug.Country.WCLCount",data->count,32);
+    controller->setProperty("RTL8822C.Debug.Country.WCLCode",country,32);
+#endif
+    return kIOReturnSuccess;
+}
 
 IOReturn RTL8822CSkywalkInterface::getRSN_XE(apple80211_rsn_xe_data *data) { (void)data; return kIOReturnUnsupported; }
 
@@ -595,7 +667,11 @@ IOReturn RTL8822CSkywalkInterface::setCIPHER_KEY(apple80211_key *data) { (void)d
 
 IOReturn RTL8822CSkywalkInterface::setCHANNEL(apple80211_channel_data *data) { (void)data; return kIOReturnUnsupported; }
 
-IOReturn RTL8822CSkywalkInterface::setPOWERSAVE(apple80211_powersave_data *data) { (void)data; return kIOReturnUnsupported; }
+IOReturn RTL8822CSkywalkInterface::setPOWERSAVE(apple80211_powersave_data *data) {
+    if (!data || data->powersave_level > 1) return kIOReturnBadArgument;
+    // Firmware always runs awake. A request to disable PS is idempotent.
+    return data->powersave_level == 0 ? kIOReturnSuccess : kIOReturnUnsupported;
+}
 
 IOReturn RTL8822CSkywalkInterface::setTXPOWER(apple80211_txpower_data *data) { (void)data; return kIOReturnUnsupported; }
 
@@ -702,7 +778,13 @@ IOReturn RTL8822CSkywalkInterface::setWCL_SCAN_ABORT(void *data) {
     return controller ? controller->requestWCLScan(true) : kIOReturnNotReady;
 }
 
-IOReturn RTL8822CSkywalkInterface::setWCL_REAL_TIME_MODE(apple80211_wcl_real_time_mode *data) { return data ? kIOReturnUnsupported : kIOReturnBadArgument; }
+IOReturn RTL8822CSkywalkInterface::setWCL_REAL_TIME_MODE(apple80211_wcl_real_time_mode *data) {
+    if (!data || data->enabled > 1) return kIOReturnBadArgument;
+    auto *controller = OSDynamicCast(RTL8822CSkywalk, getProvider());
+    if (!controller) return kIOReturnNotReady;
+    controller->setRealtimeMode(data->enabled != 0);
+    return kIOReturnSuccess;
+}
 
 IOReturn RTL8822CSkywalkInterface::setWCL_ARP_MODE(apple80211_wcl_arp_mode *data) { (void)data; return kIOReturnUnsupported; }
 
@@ -743,7 +825,13 @@ IOReturn RTL8822CSkywalkInterface::setWCL_LINK_UP_DONE(void *data) {
     return (controller && controller->isStationConnected()) ? kIOReturnSuccess : kIOReturnNotReady;
 }
 
-IOReturn RTL8822CSkywalkInterface::setWCL_SET_SCAN_HOME_AWAY_TIME(scanHomeAndAwayTime *data) { return data ? kIOReturnUnsupported : kIOReturnBadArgument; }
+IOReturn RTL8822CSkywalkInterface::setWCL_SET_SCAN_HOME_AWAY_TIME(scanHomeAndAwayTime *data) {
+    if (!data) return kIOReturnBadArgument;
+    auto *controller = OSDynamicCast(RTL8822CSkywalk, getProvider());
+    if (!controller) return kIOReturnNotReady;
+    controller->setScanAwayLimit(data->milliseconds);
+    return kIOReturnSuccess;
+}
 
 IOReturn RTL8822CSkywalkInterface::setVOICE_IND_STATE(apple80211_voice_ind_state *data) { return data ? kIOReturnUnsupported : kIOReturnBadArgument; }
 

@@ -120,7 +120,7 @@ Compatibility Report** with bounded public fields.
 build/app/RealtekRTL8822CMenu.app
 ```
 
-The release archive `RealtekRTL8822CMenu-0.1.0.zip` contains the application
+The release archive `RealtekRTL8822CMenu-0.1.1.zip` contains the application
 bundle. Install the matching Ethernet Release or Debug kext separately.
 
 There is no install target. Copy the selected app manually to `/Applications`

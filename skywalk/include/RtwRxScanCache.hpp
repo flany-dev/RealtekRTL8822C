@@ -13,6 +13,7 @@ class RtwRxScanCache {
 public:
     static constexpr size_t Capacity = 64;
     static constexpr uint64_t MaxAgeMS = 30000;
+    static constexpr uint64_t VisibleMS = 90000;
     struct Entry {
         RtwRxScanResult24G720 result = {};
         RtwRxSignal signal;
@@ -84,15 +85,28 @@ public:
     }
 
     size_t count() const { return _count; }
+    // Visibility survives missed beacons. Never refresh the observed time on
+    // publication, and keep the strict age check for association and RSSI.
+    void copyVisible(Batch &batch, uint64_t nowMS) const {
+        batch.count = 0;
+        for (size_t i = 0; i < _count; ++i) {
+            const auto &entry = _entries[i];
+            if (entry.capturedMS <= nowMS && nowMS - entry.capturedMS <= VisibleMS)
+                batch.entries[batch.count++] = entry;
+        }
+    }
     void invalidate() { _count = 0; }
     const Stats &stats() const { return _stats; }
     uint64_t lastObservation() const { return _lastObservation; }
 
     // Caller holds the cache mutex. Copy one exact BSSID, never a borrowed entry.
     bool copyCandidate(const uint8_t *bssid, uint64_t nowMS,
-                       RtwRxScanResult24G720 &result) const {
-        const auto *entry = findFresh(bssid, nowMS);
+                       RtwRxScanResult24G720 &result, bool *needsBeacon = nullptr) const {
+        // Only callers that explicitly handle revalidation may obtain an
+        // older entry. Such an entry is a tuning hint, never TX permission.
+        const auto *entry = findFresh(bssid, nowMS, needsBeacon ? VisibleMS : MaxAgeMS);
         if (!entry) return false;
+        if (needsBeacon) *needsBeacon = nowMS - entry->capturedMS > MaxAgeMS;
         result = entry->result;
         return true;
     }
@@ -105,11 +119,11 @@ public:
     }
 
 private:
-    const Entry *findFresh(const uint8_t *bssid, uint64_t nowMS) const {
+    const Entry *findFresh(const uint8_t *bssid, uint64_t nowMS, uint64_t age = MaxAgeMS) const {
         if (!bssid) return nullptr;
         for (size_t i = 0; i < _count; ++i) {
             const auto &entry = _entries[i];
-            if (entry.capturedMS > nowMS || nowMS - entry.capturedMS > MaxAgeMS ||
+            if (entry.capturedMS > nowMS || nowMS - entry.capturedMS > age ||
                 memcmp(entry.result.metadata.bssid, bssid, 6)) continue;
             return &entry;
         }

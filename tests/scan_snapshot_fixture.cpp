@@ -112,6 +112,11 @@ int main() {
     append(snapshot, "Unknown", 255, 0);
     append(snapshot, "Inconsistent", 0, secure);
     append(snapshot, "Blocked", 2, secure);
+    append(snapshot, "DFS allowed", 2, secure | connectable | kRTL8822CScanEntryDfsRequired, 100);
+    append(snapshot, "Passive VHT80", 2, secure | connectable | kRTL8822CScanEntryDfsRequired |
+           kRTL8822CScanEntryHt | kRTL8822CScanEntryVht | kRTL8822CScanEntryWmm, 52);
+    snapshot.entries[snapshot.count - 1].centerChannel = 58;
+    snapshot.entries[snapshot.count - 1].bandwidth = 80;
     append(snapshot, "DFS", 2, secure | kRTL8822CScanEntryDfsRequired, 52);
     append(snapshot, "", 2, secure | connectable | kRTL8822CScanEntryHidden);
     append(snapshot, "", 2, secure | connectable | kRTL8822CScanEntryHidden);

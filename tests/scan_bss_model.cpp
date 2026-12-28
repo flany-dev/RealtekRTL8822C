@@ -1,3 +1,5 @@
+#include "RtwRegulatoryPolicy.hpp"
+#include "RtwConnectionLifecycle.hpp"
 #include <cassert>
 #include <cstdint>
 #include <cstring>
@@ -31,16 +33,16 @@ static bool sameBssid(const Bss& left, const Bss& right) {
     return std::memcmp(left.bssid, right.bssid, sizeof(left.bssid)) == 0;
 }
 
-static bool canTransmit(unsigned channel) {
-    if (channel >= 1 && channel <= 11) return true;
-    return channel == 36 || channel == 40 || channel == 44 || channel == 48 ||
-           channel == 149 || channel == 153 || channel == 157 ||
-           channel == 161 || channel == 165;
+static bool canTransmit(unsigned channel, bool beacon = false) {
+    if (channel <= 14) return channel >= 1 && channel <= 11;
+    RtwRegulatoryPolicy::CountryProfile region = {};
+    RtwRegulatoryPolicy::lookupCountry("US", &region);
+    RtwRegulatoryPolicy::ChannelPlan plan = {};
+    return RtwRegulatoryPolicy::plan5GHz(region,channel,channel,0,0,0,plan) &&
+           (beacon || !plan.passive);
 }
 
-static bool requiresDfs(unsigned channel) {
-    return channel >= 52 && channel <= 144;
-}
+using RtwRegulatoryPolicy::requiresDfs;
 
 enum SecurityMode : std::uint8_t {
     SecurityOpen = 0,
@@ -53,6 +55,7 @@ struct CandidateBss {
     char ssid[33] = {};
     unsigned channel = 0;
     int rssi = -127;
+    bool beacon = false;
     SecurityMode security = SecurityWpa2;
     std::uint64_t lastSeenNs = 0;
 };
@@ -71,7 +74,7 @@ static int selectBestBssForSsid(const CandidateBss* entries, int count,
         if (bestFallback < 0 || entries[i].rssi > entries[bestFallback].rssi)
             bestFallback = i;
         const bool usable = entries[i].security != SecurityUnsupported &&
-                            canTransmit(entries[i].channel);
+                            canTransmit(entries[i].channel,entries[i].beacon);
         if (!usable) continue;
         const bool fresh = nowNs != 0 && entries[i].lastSeenNs != 0 &&
                            nowNs >= entries[i].lastSeenNs &&
@@ -101,7 +104,7 @@ static unsigned buildDirectedChannels(const CandidateBss* entries, int count,
     std::memset(outChannels, 0, sizeof(unsigned) * 4);
     const int bestIdx = selectBestBssForSsid(entries, count, ssid, nowNs);
     if (bestIdx < 0 || entries[bestIdx].security == SecurityUnsupported ||
-        !canTransmit(entries[bestIdx].channel)) {
+        !canTransmit(entries[bestIdx].channel,entries[bestIdx].beacon)) {
         return 0;
     }
     const std::uint64_t lastSeen = entries[bestIdx].lastSeenNs;
@@ -121,7 +124,7 @@ static unsigned buildDirectedChannels(const CandidateBss* entries, int count,
     for (int i = 0; i < count; i++) {
         if (std::strcmp(entries[i].ssid, ssid) != 0) continue;
         if (entries[i].security == SecurityUnsupported ||
-            !canTransmit(entries[i].channel))
+            !canTransmit(entries[i].channel,entries[i].beacon))
             continue;
         if (entries[i].channel == primaryCh1) continue;
         if (secondIdx < 0 || entries[i].rssi > entries[secondIdx].rssi) {
@@ -141,6 +144,16 @@ static unsigned buildDirectedChannels(const CandidateBss* entries, int count,
 }
 
 int main() {
+    using RtwConnectionLifecycle::scanCachePriority;
+    assert(scanCachePriority(-50, 15000000000ULL) > scanCachePriority(-85, 0));
+    assert(scanCachePriority(-50, 90000000000ULL) < scanCachePriority(-85, 0));
+    assert(scanCachePriority(-95, 0) < scanCachePriority(-65, 0));
+    using RtwConnectionLifecycle::scanEntryExpired;
+    uint8_t missedSweeps = 0;
+    assert(!scanEntryExpired(95, 100, missedSweeps) && missedSweeps == 1);
+    assert(!scanEntryExpired(120, 110, missedSweeps) && missedSweeps == 0);
+    assert(!scanEntryExpired(120, 130, missedSweeps));
+    assert(scanEntryExpired(120, 150, missedSweeps));
     Bss hidden;
     hidden.bssid[5] = 1;
     merge(hidden, "", 36, -62);
@@ -188,7 +201,7 @@ int main() {
     dualBand[1].lastSeenNs = nowNs - 20000000000ULL; // 20s old
 
     std::strcpy(dualBand[2].ssid, "DualHome");
-    dualBand[2].channel = 52; // DFS receive-only
+    dualBand[2].channel = 52; // DFS without a confirmed beacon
     dualBand[2].rssi = -40;
     dualBand[2].security = SecurityWpa2;
     dualBand[2].lastSeenNs = nowNs - 1000000000ULL;
@@ -196,6 +209,9 @@ int main() {
     // When both usable bands are stale (20s old), pick highest-RSSI usable (ch 36)
     // and probe both ch 36 and ch 6 twice.
     assert(selectBestBssForSsid(dualBand, 3, "DualHome", nowNs) == 1);
+    dualBand[2].beacon = true;
+    assert(selectBestBssForSsid(dualBand,3,"DualHome",nowNs)==2);
+    dualBand[2].beacon = false;
     unsigned directed[4] = {};
     assert(buildDirectedChannels(dualBand, 3, "DualHome", nowNs, 0, "",
                                  directed) == 4);

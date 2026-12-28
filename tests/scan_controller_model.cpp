@@ -265,6 +265,20 @@ static void cancellation() {
 }
 
 static void asynchronousLeave() {
+    for (Mode mode : {Mode::Connected, Mode::Disconnected}) {
+        Harness cancelled;
+        cancelled.radio.leavePending = 1;
+        cancelled.radio.leavePollPending = 1;
+        assert(cancelled.begin(mode) && cancelled.scan.advance());
+        cancelled.scan.cancel();
+        cancelled.scan.cancel(false,false);
+        cancelled.state(Phase::Leave,1);
+        assert(cancelled.scan.advance());
+        cancelled.scan.cancel();
+        assert(!cancelled.scan.advance());
+        assert(cancelled.radio.leaves == 1 && cancelled.radio.leavePolls == 2);
+        assert(!cancelled.scan.entered() && cancelled.begin(mode));
+    }
     Harness h;
     h.radio.leavePending = 1;
     h.radio.leavePollPending = 2;
@@ -286,6 +300,53 @@ static void asynchronousLeave() {
     const auto events = h.radio.events;
     h.scan.cancel();
     assert(h.radio.events == events);
+}
+
+static void earlyCompletion() {
+    for (Mode mode : {Mode::Connected, Mode::Disconnected}) {
+        Harness h;
+        h.radio.leavePending = 1;
+        h.radio.leavePollPending = 1;
+        assert(h.begin(mode) && h.scan.advance());
+        assert(h.scan.requestEarlyCompletion());
+        assert(!h.scan.requestEarlyCompletion() && !h.scan.completedEarly());
+        h.radio.drainResult = Scan::DrainResult::Busy;
+        assert(h.scan.advance());
+        h.state(Phase::Dwell, 5);
+        assert(h.radio.leaves == 0 && h.radio.restores == 0);
+        h.radio.drainResult = Scan::DrainResult::Ready;
+        assert(h.scan.advance());
+        h.state(Phase::Leave, 1);
+        assert(!h.scan.completedEarly() && h.radio.leaves == 1);
+        assert(h.radio.restores == (mode == Mode::Connected ? 1U : 0U));
+        assert(h.scan.advance() && h.scan.phase() == Phase::Leave);
+        assert(h.scan.advance() && h.scan.completedEarly());
+        h.terminal(Failure::None);
+        assert(h.scan.index() == 0 && h.scan.passiveDwells() == 0);
+        assert(!h.transport.paused);
+    }
+
+    Harness failure;
+    failure.radio.leavePending = 1;
+    failure.radio.leaveOK = false;
+    assert(failure.begin() && failure.scan.advance() && failure.scan.requestEarlyCompletion());
+    assert(failure.scan.advance() && failure.scan.phase() == Phase::Leave);
+    assert(!failure.scan.advance() && !failure.scan.completedEarly());
+    failure.terminal(Failure::Leave);
+    assert(failure.transport.paused);
+
+    Harness noHome;
+    noHome.radio.restoreFailures = 1;
+    assert(noHome.begin() && noHome.scan.advance() && noHome.scan.requestEarlyCompletion());
+    assert(!noHome.scan.advance() && !noHome.scan.completedEarly());
+    noHome.terminal(Failure::RestoreHome);
+    assert(noHome.transport.paused && !noHome.radio.completed);
+
+    Harness cancelled;
+    assert(cancelled.begin() && cancelled.scan.requestEarlyCompletion());
+    cancelled.scan.cancel();
+    cancelled.terminal(Failure::Cancelled);
+    assert(!cancelled.scan.completedEarly());
 }
 
 static void invalidRequests() {
@@ -326,5 +387,6 @@ int main() {
     failures();
     cancellation();
     asynchronousLeave();
+    earlyCompletion();
     invalidRequests();
 }

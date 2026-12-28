@@ -92,7 +92,7 @@ grep -q '(18U << 8)' src/RTL8822CMgmtQueue.cpp
 grep -q '#if RTW_DEBUG' src/RealtekRTL8822C.cpp
 grep -q 'if (includeDebug && controllerService)' app/bridge/RTL8822CClient.c
 grep -q 'RTWMergeMissingProperty, properties' app/bridge/RTL8822CClient.c
-grep -q 'driverAvailability == .ready && debugDriver' \
+grep -Fq 'guard driverAvailability == .ready, debugDriver' \
     app/RealtekRTL8822CMenu.swift
 grep -q 'includeDebug: true' app/RealtekRTL8822CMenu.swift
 grep -q 'RTL8822CDebugEFUSESummary' src/RealtekRTL8822C.cpp
@@ -101,7 +101,8 @@ grep -q 'case initializationFailed = 3' app/RealtekRTL8822CMenu.swift
 grep -q 'client.property("BuildConfiguration")' app/RealtekRTL8822CMenu.swift
 grep -q 'client.property("RTL8822CBuildConfiguration")' \
     app/RealtekRTL8822CMenu.swift
-grep -q 'title: "Fail Info…"' app/RealtekRTL8822CMenu.swift
+grep -Fq 'menuButton("Fail Info…", action: #selector(showFailInfo))' \
+    app/RealtekRTL8822CMenu.swift
 grep -q 'case 3:' tools/rtl8822cctl/main.cpp
 
 echo "Compatibility surface check passed"

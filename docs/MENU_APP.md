@@ -8,8 +8,7 @@ driver. The native Skywalk driver uses macOS Wi-Fi settings.
 - menu bar icon reflecting enabled, connecting, connected, disconnected, and
   unavailable states, with four connected-signal levels;
 - current SSID and driver status;
-- system-region alpha2 handoff from macOS Language & Region for future
-  regulatory-policy use; this does not enable DFS transmission;
+- 5 GHz channel and power policy from macOS Language & Region,
 - BSSID-preserving network list sorted by signal strength, including distinct
   hidden, same-name, receive-only, and DFS BSS entries;
 - open and WPA2-Personal connection, including **Join Other Network...** for
@@ -39,36 +38,65 @@ smoothed signal changes materially, at most once every three seconds.
 Connected scanning preserves the active link by returning to its home channel
 after each bounded off-channel visit. Connected and disconnected operation use
 the same asynchronous state machine. Probe Requests are sent only on supported
-transmit channels; channels 12/13 and DFS channels are observed passively and
-shown as unavailable for connection. Results observed during the previous five
-minutes are retained, so a single missed beacon does not make an entire network
-disappear. Opening the menu shows the cached list immediately and starts a
-background scan only when the previous scan attempt is at least 15 seconds old.
-**Search for Networks** remains available for an explicit refresh. Ordinary
-status refreshes update the menu bar icon without rebuilding a menu while it is
-being used.
+transmit channels. Channels 12/13 and DFS channels are observed passively.
+The matching app enables eligible DFS rows using snapshot v3. Older v2
+snapshots keep DFS disabled. Menu 0.0.6 also disables every DFS row even
+when a newer driver permits the connection. Quit the old menu before
+launching the matching app. In **Debug Info…**, check both `MenuAppVersion`
+and `DriverVersion`. The latter identifies only the loaded kext.
 
-New scan results are published as a fixed-size structured snapshot keyed by
-BSSID. The application fetches it only when its generation changes and decodes
-it away from the main UI path. The visible list is replaced once per completed
-sweep, including while the menu remains open. During that pass the refresh item
-changes to **Searching...** and cannot submit a second command. The application
-does not rebuild the menu for every received beacon. The 15-second cooldown is
-measured from successful scan completion; a failed attempt is also temporarily
-rate-limited to avoid retry storms.
+The matching kext honors the selected BSSID,
+including after a queued scan. Manual SSID entry still selects a matching
+security mode and signal level. Hidden DFS networks that never identify
+themselves in a beacon cannot be discovered by sending a directed probe.
+Opening the menu shows cached results immediately. With the matching kext,
+the open menu starts a passive scan at most every 15 seconds while Wi-Fi is
+enabled and no scan or connection attempt is running. Click the magnifying glass
+in the Wi-Fi header to scan on demand. The network list scrolls within at most
+half the visible display height.
 
-Scan channel switches follow the Linux RTL8822C ordering and use the scan
-timer's dwell instead of a 20-ms busy wait. Scan-only diagnostic publication is
-also suppressed. These constraints keep scanning off the interactive hot path;
-they do not reduce the existing passive observation interval.
+The eye next to the magnifying glass toggles hidden BSS entries and networks
+the driver cannot connect to. The slashed eye shows only named, connectable
+networks, including eligible DFS networks. The app remembers this preference.
 
-Cached display entries are not blindly trusted for association: selecting a
-network not observed during the last ten seconds forces discovery before the
-connection attempt. A request made during an ordinary scan is queued and begins
-as soon as the home channel is restored. **Cancel Connection** remains available
-during discovery, authentication, association, and WPA negotiation. When the
-32-entry cache is full, a newly observed BSS replaces the oldest entry other
-than the currently connected AP.
+During a sweep, the driver announces changed BSS rows at most every 200 ms.
+It publishes the final snapshot at the end of the transaction. While the
+menu is open, the app checks the generation every 250 ms and reads and decodes
+changed snapshots in the background. Rows stay sorted by signal strength.
+Existing rows slide to make room before a new row fades in. A removed row fades
+out before the gap closes. A spinner takes the place of the magnifying glass
+during a scan. The driver expires entries after two completed full sweeps
+without an observation. Directed, cancelled and early-completed sweeps leave
+that count unchanged.
+
+Active probes use a 55-ms dwell. Passive visits, including DFS, retain 110 ms,
+and a connected scan still gives the home channel 65 ms of service between
+visits. The receiver disregards scan results buffered before a channel change.
+
+A selection during a scan can close the sweep early when a matching BSSID
+was observed within the last ten seconds. The driver drains pending TX,
+restores the home channel when connected, and waits for firmware scan closure
+before association. An older row requires a fresh observation. DFS still
+requires its post-tune beacon. **Cancel Connection** remains available during
+discovery, authentication, association, and WPA negotiation. The 32-entry cache
+favors stronger and more recent observations and protects the connected AP and
+the selected BSSID while a connection is queued.
+
+## Reconnecting after sleep
+
+The matching kext waits for full wake before looking for the previous network.
+The menu shows when it is waiting for full wake or interface enable. Both
+waits can be cancelled. It also shows discovery, authentication and key
+exchange. Select another
+available network at any point to replace a pending connection, or choose
+**Cancel Connection** to stop. Both actions invalidate older background
+requests. An AP changing DFS channels can remain silent during its channel
+check. The menu shows this wait separately and permits cancellation.
+
+A handshake timeout, including AP reason 15, preserves the saved password.
+A replacement is saved only after a new successful WPA2 exchange. If firmware
+scan closure could not be confirmed, turn Wi-Fi off and back on to request
+hardware reinitialization.
 
 ## Driver requirement
 
@@ -90,14 +118,17 @@ data path remains disabled until Wi-Fi is turned on again.
 
 ## Password handling
 
+Enter 8–63 UTF-8 bytes or a 64-digit hexadecimal PMK.
 WPA2 passwords are entered through `NSSecureTextField` and stored as generic
 password items in the current user's Keychain only after a successful WPA2
 handshake. A saved password is reused on the next selection of the same SSID.
 Invalid credentials open a cancellable replacement prompt instead of trapping
-the application in an automatic retry loop. **Manage WPA2 Password...** can
-replace or forget a saved credential explicitly. Scan, channel, cancellation,
-and missing-SSID failures preserve a valid saved item. Credentials are cached
-in memory for the current app session to avoid repeated Keychain requests.
+the application in an automatic retry loop. Click the gear in the Wi-Fi header
+to replace or forget a saved credential. A replacement for a network that
+cannot be tested immediately is tried once at the next selection. Failed
+attempts discard newly entered passwords. Scan, channel, cancellation,
+and missing-SSID failures preserve a previously saved item. The session cache
+holds only passwords read from Keychain or verified by a successful connection.
 
 The driver supports WPA2-Personal/CCMP and open networks. WPA1/TKIP, WPA3/SAE,
 Enterprise authentication, and required PMF remain unsupported.
@@ -106,7 +137,10 @@ Enterprise authentication, and required PMF remain unsupported.
 
 The distributed app is one binary. When the attached kext reports
 `BuildConfiguration=Debug`, it adds **Debug Info…**, which displays ordinary
-operational properties plus `Debug_*` and deep startup diagnostics. If that
+operational properties plus `Debug_*` and deep startup diagnostics. Opening
+the window reads the existing report. Copy it before using **Refresh** when
+investigating a stalled connection. Refresh requests an updated driver
+snapshot on a background thread. If that
 Debug kext fails before registering its controller, the same app instead shows
 **Fail Info…** and reads the saved `RTL8822CDebug*` startup properties directly
 from the PCI provider. Neither window requires a surviving controller service.

@@ -49,7 +49,8 @@ enum RTL8822CUserCommand {
     kRTL8822CUserCommandDisconnect = 4,
     kRTL8822CUserCommandSetInterfaceEnabled = 5,
     kRTL8822CUserCommandDirectedScan = 6,
-    kRTL8822CUserCommandCancelConnection = 7
+    kRTL8822CUserCommandCancelConnection = 7,
+    kRTL8822CUserCommandPassiveScan = 8
 };
 
 enum RTL8822CUserClientSelector {
@@ -57,7 +58,8 @@ enum RTL8822CUserClientSelector {
     kRTL8822CUserClientSelectorScanSnapshot = 1,
     kRTL8822CUserClientSelectorScanSnapshotV3 = 2,
     kRTL8822CUserClientSelectorSetSystemRegion = 3,
-    kRTL8822CUserClientSelectorCount = 4
+    kRTL8822CUserClientSelectorConnectBss = 4,
+    kRTL8822CUserClientSelectorCount = 5
 };
 
 struct RTL8822CUserClientCommand {
@@ -68,6 +70,23 @@ struct RTL8822CUserClientCommand {
     char ssid[33];
     char password[65];
 };
+
+// Additive selector. Never reinterpret the original command or its padding.
+struct RTL8822CUserClientBss {
+    struct RTL8822CUserClientCommand request;
+    uint8_t bssid[6];
+    uint8_t reserved[2];
+};
+
+static inline uint8_t RTL8822CValidBssid(const uint8_t* bssid) {
+    if (!bssid || (bssid[0] & 1)) return 0;
+    return (bssid[0] | bssid[1] | bssid[2] | bssid[3] | bssid[4] | bssid[5]) != 0;
+}
+
+static inline uint8_t RTL8822CBssRequestIsValid(const struct RTL8822CUserClientBss* input) {
+    return input && !input->reserved[0] && !input->reserved[1] &&
+        input->request.command == kRTL8822CUserCommandConnect && RTL8822CValidBssid(input->bssid);
+}
 
 struct RTL8822CUserClientRegion {
     uint32_t version;

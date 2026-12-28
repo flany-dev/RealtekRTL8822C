@@ -46,21 +46,20 @@ APP_ICON_PNGS := $(addprefix $(APP_ICONSET_SOURCE)/,mac16.png mac32.png mac64.pn
 APP_ICONSET := $(APP_BUILD_ROOT)/obj/AppIcon.iconset
 APP_ICON := $(APP_BUILD_ROOT)/obj/AppIcon.icns
 APP_BRIDGE_OBJECT := $(APP_BUILD_ROOT)/obj/RTL8822CClient.o
-APP_SOURCES := app/RealtekRTL8822CMenu.swift app/WirelessNetwork.swift
+APP_SOURCES := app/RealtekRTL8822CMenu.swift app/WirelessNetwork.swift app/MenuWindows.swift
 FIRMWARE := firmware/rtw8822c_fw.bin
 RTL8822C_FIRMWARE ?= $(FIRMWARE)
 FIRMWARE_HEADER := $(GENERATED_DIR)/rtw8822c_fw.h
 FIRMWARE_SHA256 := 3deecb31210986d98cdbfb000391e08d602a6eee4ffc883969faa2b907ab03ba
 FIRMWARE_LICENCE := firmware/LICENCE.rtlwifi_firmware.txt
 FIRMWARE_LICENCE_SHA256 := a61351665b4f264f6c631364f85b907d8f8f41f8b369533ef4021765f9f3b62e
-ETHERNET_NOTICES := LICENSE $(FIRMWARE_LICENCE) skywalk/licenses/rtw88-BSD-3-Clause
+ETHERNET_NOTICES := LICENSE $(FIRMWARE_LICENCE) skywalk/licenses/rtw88-BSD-3-Clause skywalk/licenses/wireless-regdb
 
 CXX := clang++
 CC := clang
 PYTHON ?= python3
 
-KERNEL_DEFINES := -DKERNEL -DKERNEL_PRIVATE -DDRIVER_PRIVATE -DAPPLE -DNeXT \
-	-D__IO80211_TARGET=140400 -DIO80211FAMILY_V2 -D__PRIVATE_SPI__ -DAIRPORT
+KERNEL_DEFINES := -DKERNEL -DKERNEL_PRIVATE -DDRIVER_PRIVATE -DAPPLE -DNeXT
 KERNEL_INCLUDES := -I$(GENERATED_DIR) -Iinclude -Ifirmware \
 	-isystem $(MAC_KERNEL_SDK)/Headers \
 	-isystem $(MAC_KERNEL_SDK)/Headers/Kernel \
@@ -149,7 +148,7 @@ $(FIRMWARE_HEADER): $(FIRMWARE) scripts/embed_firmware.py
 	@mkdir -p $(GENERATED_DIR)
 	$(PYTHON) scripts/embed_firmware.py $(FIRMWARE) $@ --sha256 $(FIRMWARE_SHA256)
 
-$(OBJ_DIR)/RealtekRTL8822C.o: src/RealtekRTL8822C.cpp include/RtwWpaCapabilities.hpp include/RtwFirmwareProtocol.hpp include/RtwRegulatoryPolicy.hpp include/RTL8822CScanController.hpp include/RTL8822CUserClientShared.h $(FIRMWARE_HEADER) VERSION Makefile
+$(OBJ_DIR)/RealtekRTL8822C.o: src/RealtekRTL8822C.cpp include/RtwWpaCapabilities.hpp include/RtwEthernetWpa.hpp include/RtwConnectionLifecycle.hpp include/RtwStationSpectrum.hpp include/RtwFirmwareProtocol.hpp include/RtwRegulatoryPolicy.hpp include/RTL8822CScanController.hpp include/RTL8822CUserClientShared.h $(FIRMWARE_HEADER) VERSION Makefile
 	@mkdir -p $(OBJ_DIR)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
@@ -165,7 +164,7 @@ $(OBJ_DIR)/RtwWpaCrypto.o: src/RtwWpaCrypto.cpp include/RtwWpaCrypto.hpp VERSION
 	@mkdir -p $(OBJ_DIR)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
-$(OBJ_DIR)/RtwRegulatoryPolicy.o: src/RtwRegulatoryPolicy.cpp include/RtwRegulatoryPolicy.hpp Makefile
+$(OBJ_DIR)/RtwRegulatoryPolicy.o: src/RtwRegulatoryPolicy.cpp include/RtwRegulatoryPolicy.hpp include/RtwEthernetRules.hpp Makefile
 	@mkdir -p $(OBJ_DIR)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
@@ -274,6 +273,10 @@ tables-check:
 		$(LINUX_RTW88)/rtw8822c_table.c \
 		build/Verification/rtw8822c_tables.h
 	cmp firmware/rtw8822c_tables.h build/Verification/rtw8822c_tables.h
+ifneq ($(WIRELESS_REGDB),)
+	$(PYTHON) scripts/generate_ethernet_rules.py "$(WIRELESS_REGDB)" "$(LINUX_RTW88)" > build/Verification/RtwEthernetRules.hpp
+	cmp include/RtwEthernetRules.hpp build/Verification/RtwEthernetRules.hpp
+endif
 
 test: ethernet-debug ethernet-release privacy-check format-check dma-cache-policy-check compatibility-check
 	plutil -lint build/Debug/$(PROJECT).kext/Contents/Info.plist
@@ -304,7 +307,7 @@ test: ethernet-debug ethernet-release privacy-check format-check dma-cache-polic
 		tests/connected_scan_model.cpp -o build/Tests/connected_scan_model
 	build/Tests/connected_scan_model
 	$(CXX) -std=c++14 -Wall -Wextra -Wpedantic -Werror \
-		tests/lifecycle_model.cpp -o build/Tests/lifecycle_model
+		-Iinclude tests/lifecycle_model.cpp -o build/Tests/lifecycle_model
 	build/Tests/lifecycle_model
 	$(CXX) -std=c++14 -Wall -Wextra -Wpedantic -Werror \
 		tests/hotpath_diagnostics_model.cpp -o build/Tests/hotpath_diagnostics_model
@@ -331,7 +334,7 @@ test: ethernet-debug ethernet-release privacy-check format-check dma-cache-polic
 		-o build/Tests/menu_scan_model
 	build/Tests/menu_scan_model build/Tests/scan_snapshot_fixture
 	$(CXX) -std=c++14 -Wall -Wextra -Wpedantic -Werror \
-		tests/scan_bss_model.cpp -o build/Tests/scan_bss_model
+		-Iinclude src/RtwRegulatoryPolicy.cpp tests/scan_bss_model.cpp -o build/Tests/scan_bss_model
 	build/Tests/scan_bss_model
 	$(CXX) -std=c++14 -Wall -Wextra -Wpedantic -Werror \
 		tests/probe_request_model.cpp -o build/Tests/probe_request_model
@@ -354,6 +357,10 @@ test: ethernet-debug ethernet-release privacy-check format-check dma-cache-polic
 		-Iinclude src/RtwWpaCrypto.cpp tests/wpa_crypto_test.cpp \
 		-o build/Tests/wpa_crypto
 	build/Tests/wpa_crypto
+	$(CXX) -std=c++14 -Wall -Wextra -Wpedantic -Werror -DRTW_WPA_USERSPACE \
+		-Iinclude src/RtwWpaCrypto.cpp tests/ethernet_wpa_test.cpp \
+		-o build/Tests/ethernet_wpa
+	build/Tests/ethernet_wpa
 	@build/Debug/rtl8822cctl --version | grep -q '^rtl8822cctl $(VERSION)$$'
 	@build/Debug/rtl8822cctl --help | grep -q '^Usage:'
 	@build/Debug/rtl8822cctl invalid-command >/dev/null 2>&1; \
@@ -363,6 +370,8 @@ test: ethernet-debug ethernet-release privacy-check format-check dma-cache-polic
 
 host-sanitizers:
 	@mkdir -p build/Sanitizers
+	$(CXX) -std=c++14 -Wall -Wextra -Wpedantic -Werror -Iinclude -fsanitize=address,undefined -fno-omit-frame-pointer tests/lifecycle_model.cpp -o build/Sanitizers/lifecycle_model
+	ASAN_OPTIONS=detect_leaks=0 build/Sanitizers/lifecycle_model
 	$(CXX) -std=c++14 -Wall -Wextra -Wpedantic -Werror \
 		-fsanitize=address,undefined -fno-omit-frame-pointer -Iinclude \
 		src/RTL8822CScanController.cpp tests/scan_controller_model.cpp \
@@ -405,6 +414,11 @@ host-sanitizers:
 		-Iinclude src/RtwWpaCrypto.cpp tests/wpa_crypto_test.cpp \
 		-o build/Sanitizers/wpa_crypto
 	ASAN_OPTIONS=detect_leaks=0 build/Sanitizers/wpa_crypto
+	$(CXX) -std=c++14 -Wall -Wextra -Wpedantic -Werror \
+		-fsanitize=address,undefined -fno-omit-frame-pointer -DRTW_WPA_USERSPACE \
+		-Iinclude src/RtwWpaCrypto.cpp tests/ethernet_wpa_test.cpp \
+		-o build/Sanitizers/ethernet_wpa
+	ASAN_OPTIONS=detect_leaks=0 build/Sanitizers/ethernet_wpa
 
 reproducibility-check:
 	sh scripts/check_release_reproducibility.sh
@@ -473,17 +487,17 @@ package-internal: check symbols
 		build/package/$(PROJECT)-$(VERSION)$(PACKAGE_SUFFIX)/docs/RTL8822CCTL.md
 	ditto docs/MENU_APP.md \
 		build/package/$(PROJECT)-$(VERSION)$(PACKAGE_SUFFIX)/docs/MENU_APP.md
+	ditto docs/ARCHITECTURE.md \
+		build/package/$(PROJECT)-$(VERSION)$(PACKAGE_SUFFIX)/docs/ARCHITECTURE.md
 	ditto docs/HARDWARE_ACCEPTANCE.md \
 		build/package/$(PROJECT)-$(VERSION)$(PACKAGE_SUFFIX)/docs/HARDWARE_ACCEPTANCE.md
-	ditto docs/BLUETOOTH_COEXISTENCE_AUDIT.md \
-		build/package/$(PROJECT)-$(VERSION)$(PACKAGE_SUFFIX)/docs/BLUETOOTH_COEXISTENCE_AUDIT.md
 	@mkdir -p build/package/$(PROJECT)-$(VERSION)$(PACKAGE_SUFFIX)/skywalk/docs
 	@mkdir -p build/package/$(PROJECT)-$(VERSION)$(PACKAGE_SUFFIX)/skywalk/licenses
 	ditto skywalk/licenses/wireless-regdb skywalk/licenses/Realtek-firmware skywalk/licenses/rtw88-BSD-3-Clause \
 		build/package/$(PROJECT)-$(VERSION)$(PACKAGE_SUFFIX)/skywalk/licenses/
 	ditto skywalk/RELEASE_NOTES.md skywalk/THIRD_PARTY_NOTICES.md \
 		build/package/$(PROJECT)-$(VERSION)$(PACKAGE_SUFFIX)/skywalk/
-	ditto skywalk/docs/BUILD.md skywalk/docs/DIAGNOSTICS.md skywalk/docs/WLAN_ABI.md skywalk/docs/INTEGRATION_AUDIT.md \
+	ditto skywalk/docs/BUILD.md skywalk/docs/DIAGNOSTICS.md skywalk/docs/WLAN_ABI.md \
 		build/package/$(PROJECT)-$(VERSION)$(PACKAGE_SUFFIX)/skywalk/docs/
 	@mkdir -p build/package/$(PROJECT)-$(VERSION)$(PACKAGE_SUFFIX)/firmware
 	ditto firmware/README.md \

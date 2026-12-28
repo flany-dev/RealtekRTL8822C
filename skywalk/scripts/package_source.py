@@ -15,7 +15,7 @@ from build_layout import BUILD, ROOT, CRYPTO, source_path
 # List inputs explicitly. A developer's checkout can also contain proprietary
 # collections, generated firmware, device captures and private local tools.
 FILES = """
-Makefile VERSION Info.plist LICENSE THIRD_PARTY_NOTICES.md README.md RELEASE_NOTES.md docs/BUILD.md docs/DIAGNOSTICS.md docs/WLAN_ABI.md docs/INTEGRATION_AUDIT.md
+Makefile VERSION Info.plist LICENSE THIRD_PARTY_NOTICES.md README.md RELEASE_NOTES.md docs/BUILD.md docs/DIAGNOSTICS.md docs/WLAN_ABI.md
 licenses/Realtek-firmware licenses/rtw88-BSD-3-Clause
 mk/kext.mk abi/infra_protocol.def abi/sequoia-x86_64.json abi/sequoia-x86_64-24H350.json
 scripts/package_source.py scripts/build_layout.py scripts/build_target.py scripts/target_abi.py scripts/audit_release_abi.py scripts/capture_station.py

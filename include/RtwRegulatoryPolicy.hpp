@@ -9,12 +9,8 @@
 namespace RtwRegulatoryPolicy {
 
 enum class PowerDomain : uint8_t {
-    Unknown,
-    Fcc,
-    IndustryCanada,
-    Etsi,
-    UnitedKingdom,
-    JapanMkk
+    Fcc, JapanMkk, Etsi, IndustryCanada, Korea, Australia, Chile, Ukraine,
+    Mexico, China, Qatar, UnitedKingdom, Unknown
 };
 
 enum class DfsRegion : uint8_t {
@@ -29,6 +25,8 @@ struct CountryProfile {
     PowerDomain powerDomain2GHz;
     PowerDomain powerDomain5GHz;
     DfsRegion dfsRegion;
+    uint16_t firstRule;
+    uint8_t ruleCount;
 };
 
 enum class LookupResult : uint8_t {
@@ -59,6 +57,17 @@ struct Evaluation {
     TxDisposition disposition;
 };
 
+struct ChannelPlan {
+    uint8_t primary, center, bandwidth, index, group, dbm;
+    bool passive, indoor, etsiWmm;
+    int8_t limits[5]; // OFDM, HT1, HT2, VHT1, VHT2 relative to PG
+};
+
+const char* domainName(PowerDomain domain);
+bool plan5GHz(const CountryProfile& profile, unsigned primary, unsigned center,
+              unsigned bandwidth, unsigned rfe, unsigned constraint, ChannelPlan& out);
+bool passiveChannel(const CountryProfile& profile, unsigned primary);
+bool hasDfsChannels(const CountryProfile& profile, unsigned rfe);
 LookupResult lookupCountry(const char* alpha2, CountryProfile* profile);
 ChannelClass classifyChannel(uint16_t channel);
 bool requiresDfs(uint16_t channel);

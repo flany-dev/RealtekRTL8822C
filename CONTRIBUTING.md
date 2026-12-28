@@ -15,6 +15,14 @@ BSSIDs, and credentials out of patches. Do not change RF, calibration, DMA,
 descriptor, or WPA ordering without a focused explanation and corresponding
 hardware validation plan.
 
+Describe validation in impersonal terms and identify the relevant build and
+platform. Keep code audits and review evidence in ignored `docs/internal/`.
+Record lasting compatibility information in the existing guides.
+
+Use US for the standard build wherever a compile-time country fallback
+exists. Ethernet reads the macOS region at runtime and requires a recognized
+region for 5 GHz transmission.
+
 New Linux-derived code must retain the upstream copyright and compatible SPDX
 identifier. Update `THIRD_PARTY_NOTICES.md` when adding a dependency or copied
 data.

@@ -27,8 +27,15 @@ structured scan snapshots, scan, connect, cancellation, disconnect, and
 interface-state commands; it exposes no DMA memory or register access. The
 menu app and CLI also pass the country alpha2 code from macOS Language & Region
 through a separate bounded selector. `status` shows `SystemRegionCode`, its
-policy lookup result, the separate 2.4/5 GHz power domains and DFS region, plus
-`DFSChannelTxEnabled=false`; this handoff does not change channel transmission.
+policy lookup result, the separate 2.4/5 GHz power domains and DFS region.
+DFSRegionEligible indicates whether any passive 5 GHz channel has a candidate
+profile. DFSChannelTxEnabled marks a confirmed DFS link or authentication
+attempt. ChannelLimitDbm reports the regional and AP ceiling in dBm. It is
+not a power measurement. ChannelIndoorOnly and ChannelSwitchState report the
+usage restriction and switch progress. The report command reads the existing
+state without updating the region. When investigating a hang, capture the
+report before running status. Cancellation, disconnect and interface controls
+also work independently of region synchronization.
 The `availability` command distinguishes a ready driver, compatible PCI hardware without a
 loaded service, a recorded initialization failure, and unsupported hardware.
 After a failed `start()`, `report` reads the bounded postmortem from the
@@ -45,7 +52,10 @@ whether the interface is connected or disconnected, then waits for its terminal
 state. A connected scan returns to the home channel between excursions and
 restores the primary channel, center channel, bandwidth, receive filter, WPA
 state, and Block Ack sessions. Active probes are restricted to supported
-transmit channels; DFS and other receive-only channels are visited passively.
+transmit channels. DFS and receive-only channels are visited passively.
+The structured snapshot is available during the sweep. When a queued connection
+has a fresh matching observation, the driver can close the scan before the
+last channel. The terminal scan state records `reason=connect-selected`.
 Do not treat new SSIDs alone as success: ordinary traffic must still work after
 a connected scan.
 
@@ -54,6 +64,10 @@ and falling back to v2 only when the kext lacks the new selector. Each
 entry includes BSSID, SSID/hidden state, security, channel, bandwidth, RSSI,
 age, and whether the current policy permits connection. This is the preferred
 way to inspect same-name, hidden, DFS, and cross-band results.
+
+In v3 the flags byte uses bit 6 for connection eligibility and bit 7 for
+passive DFS treatment. Both bits can be set. The CLI selects by SSID and
+security. Use the matching menu app to pick a particular BSSID.
 
 In v3, `security` is 0 for Open, 1 for WPA, 2 for WPA2, and 3 for unsupported
 protection. Unsupported entries remain visible but cannot be selected in the
@@ -74,8 +88,12 @@ directed scan for `<ssid>`, waits for scan completion, and retries the
 connection command.
 
 `rtl8822cctl cancel-connect` cancels a pending request during queued discovery,
-authentication, association, or WPA negotiation. The ordinary report exposes a
-machine-readable connection-attempt ID, phase, result, and failure reason.
+authentication, association, WPA negotiation or a channel change. Both
+`status` and `report` show `ConnectionAttemptID`, `ConnectionPhase`,
+`ConnectionResult`, `ConnectionFailureCode` and `ScanState`. Read
+`WakeReconnectState` to distinguish a saved link, a wait for full wake or
+interface enable, active discovery and a passive wait for a new AP channel.
+A report preserves the current state. Status also runs the connection watchdog.
 
 `report` also includes the build target and start result/stage, PCI identity,
 silicon cut, RF-path count, RFE option, and failure reason. Debug additionally

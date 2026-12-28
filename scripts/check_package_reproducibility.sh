@@ -61,7 +61,6 @@ for entry in \
     "$root/skywalk/THIRD_PARTY_NOTICES.md" \
     "$root/skywalk/docs/BUILD.md" \
     "$root/skywalk/docs/DIAGNOSTICS.md" \
-    "$root/skywalk/docs/INTEGRATION_AUDIT.md" \
     "$root/skywalk/docs/WLAN_ABI.md" \
     "$root/firmware/README.md" \
     "$root/firmware/LICENCE.rtlwifi_firmware.txt"; do
@@ -70,8 +69,8 @@ for entry in \
         exit 1
     }
 done
-if unzip -Z1 "$archive" | grep -Eq '(^|/)AGENTS\.md$|/docs/internal/'; then
-    echo "Release package contains private project memory" >&2
+if unzip -Z1 "$archive" | grep -Eiq '(^|/)AGENTS\.md$|/docs/internal/|/[^/]*audit[^/]*\.md$'; then
+    echo "Release package contains private project memory or an audit document" >&2
     exit 1
 fi
 unzip -tq "$release_kext_archive" >/dev/null
@@ -108,24 +107,18 @@ if unzip -Z1 "$menu_app_archive" | grep -Evq '^RealtekRTL8822CMenu\.app(/|$)'; t
     echo "Menu app archive contains an unexpected top-level entry" >&2
     exit 1
 fi
-# CI uploads these four ZIPs. Inspect the file payloads as well as names,
-# including DWARF paths inside the symbol bundle.
+# Inspect file payloads as well as names, including DWARF paths inside the
+# local symbol bundle.
 python3 -B - "$archive" "$debug_kext_archive" "$release_kext_archive" "$menu_app_archive" <<'CHECK'
 import sys
 import zipfile
 from pathlib import PurePosixPath
+from scripts.create_release_archive import verify_entry
 
 for name in sys.argv[1:]:
     with zipfile.ZipFile(name) as archive:
         for entry in archive.infolist():
-            path = PurePosixPath(entry.filename)
-            if (path.suffix.lower() in {'.py', '.sh', '.log', '.ips', '.kc', '.panic', '.pyc', '.jsonl'}
-                    or any(part.startswith('.') or part in {'internal', '__pycache__', 'scripts', 'AGENTS.md'}
-                           for part in path.parts)):
-                raise SystemExit(f'unexpected private package entry in {name}: {path}')
-            data = archive.read(entry)
-            if any(prefix in data for prefix in (b'/Users/', b'/Volumes/', b'/var/folders/')):
-                raise SystemExit(f'local path in {name}: {path}')
+            verify_entry(PurePosixPath(entry.filename), archive.read(entry))
 CHECK
 unzip -tq "$archive" >/dev/null
 echo "Release package reproducibility check passed"

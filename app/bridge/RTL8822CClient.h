@@ -13,6 +13,7 @@ extern "C" {
 
 int32_t RTWClientSendCommand(uint32_t command, const char* ssid,
                              const char* password, uint32_t enabled);
+int32_t RTWClientConnectBss(const char* ssid, const char* password, const uint8_t* bssid);
 int32_t RTWClientSendSystemRegion(const char* alpha2);
 int32_t RTWClientSyncSystemRegion(void);
 int32_t RTWClientCopyProperty(const char* key, char* output,

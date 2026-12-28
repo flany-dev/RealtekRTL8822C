@@ -22,6 +22,7 @@ static bool validCommand(const RTL8822CUserClientCommand& command) {
             return emptySsid && emptyPassword;
         case kRTL8822CUserCommandUpdateStatus:
         case kRTL8822CUserCommandScan:
+        case kRTL8822CUserCommandPassiveScan:
         case kRTL8822CUserCommandDisconnect:
         case kRTL8822CUserCommandCancelConnection:
             return emptySsid && emptyPassword && command.enabled == 0;
@@ -150,8 +151,7 @@ struct ConnectionUxModel {
 
     void begin() { localTaskActive = true; }
     void refresh(const char* structuredResult) {
-        if (std::strcmp(structuredResult, "pending") == 0)
-            driverPending = true;
+        driverPending = std::strcmp(structuredResult, "pending") == 0;
     }
     bool connectionPending() const { return localTaskActive || driverPending; }
     bool mayScan() const { return !connectionPending(); }
@@ -208,13 +208,25 @@ int main() {
                   "user-client ABI changed");
     static_assert(sizeof(RTL8822CUserClientRegion) == 12,
                   "region handoff ABI changed");
-    static_assert(kRTL8822CUserClientSelectorCount == 4,
-                  "user-client selector count changed");
+    static_assert(sizeof(RTL8822CUserClientBss) == 124, "BSSID selector ABI changed");
+    RTL8822CUserClientBss pinned = {};
+    pinned.request.command = kRTL8822CUserCommandConnect;
+    assert(!RTL8822CBssRequestIsValid(&pinned));
+    pinned.bssid[0] = 1;
+    assert(!RTL8822CBssRequestIsValid(&pinned));
+    pinned.bssid[0] = 2;
+    assert(RTL8822CBssRequestIsValid(&pinned));
+    pinned.reserved[1] = 1;
+    assert(!RTL8822CBssRequestIsValid(&pinned));
+    pinned.reserved[1] = 0;
+    pinned.request.command = kRTL8822CUserCommandScan;
+    assert(!RTL8822CBssRequestIsValid(&pinned));
     static_assert(kRTL8822CUserClientSelectorCommand == 0 &&
                   kRTL8822CUserClientSelectorScanSnapshot == 1 &&
                   kRTL8822CUserClientSelectorScanSnapshotV3 == 2 &&
                   kRTL8822CUserClientSelectorSetSystemRegion == 3 &&
-                  kRTL8822CUserClientSelectorCount == 4,
+                  kRTL8822CUserClientSelectorConnectBss == 4 &&
+                  kRTL8822CUserClientSelectorCount == 5,
                   "user-client selector ABI changed");
     static_assert(sizeof(RTL8822CUserClientScanEntry) == 64,
                   "scan-entry ABI changed");
@@ -284,6 +296,10 @@ int main() {
     command.version = RTL8822C_USER_CLIENT_PROTOCOL_VERSION;
     command.command = kRTL8822CUserCommandCancelConnection;
     assert(validCommand(command));
+    command.command = kRTL8822CUserCommandPassiveScan;
+    assert(validCommand(command));
+    command.enabled = 1;
+    assert(!validCommand(command));
 
     InterfaceModel interface;
     interface.userSet(false);
@@ -369,6 +385,10 @@ int main() {
     ux.refresh("pending");
     assert(ux.connectionPending() && !ux.mayScan());
     ux.complete();
+    assert(!ux.connectionPending() && ux.mayScan());
+    ux.refresh("pending");
+    assert(ux.connectionPending());
+    ux.refresh("cancelled");
     assert(!ux.connectionPending() && ux.mayScan());
 
     SnapshotGenerationModel snapshot;

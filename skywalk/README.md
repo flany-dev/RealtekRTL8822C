@@ -8,8 +8,8 @@
 updates, HT20/40 and non-DFS 5 GHz VHT20/40/80. Check the applied Wi-Fi
 country against your operating location. If macOS sends no country request,
 the fallback order is `SKYWALK_REGION`, a recognized board country, then US.
-For example, use `make check SKYWALK_REGION=RU` in Russia. See the [integration audit](docs/INTEGRATION_AUDIT.md)
-and [release notes](RELEASE_NOTES.md)
+For example, use `make check SKYWALK_REGION=RU` in Russia. See the
+[release notes](RELEASE_NOTES.md)
 for region limits and the outstanding hardware checks.
 
 **v0.0.1** has been tested in Debug and Release on macOS 15.8.5

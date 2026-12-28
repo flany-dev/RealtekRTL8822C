@@ -30,8 +30,6 @@ jobs:
         with:
           name: RealtekRTL8822C-${{ github.sha }}
           path: |
-            build/package/RealtekRTL8822C-${{ steps.package.outputs.version }}.zip
-            build/package/RealtekRTL8822C-${{ steps.package.outputs.version }}.sha256
             build/package/RealtekRTL8822C-${{ steps.package.outputs.version }}-Debug.zip
             build/package/RealtekRTL8822C-${{ steps.package.outputs.version }}-Release.zip
             build/package/RealtekRTL8822CMenu-${{ steps.package.outputs.version }}.zip

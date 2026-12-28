@@ -71,8 +71,7 @@ driver. The driver cannot change that dialog.
 
 On a clean boot check the applied country, the WCL channel list and the
 negotiated primary, center, rate mask and width. Repeat during a connected
-scan. Confirm that traffic resumes at the original width. See the
-[integration audit](skywalk/docs/INTEGRATION_AUDIT.md).
+scan. Confirm that traffic resumes at the original width.
 
 For each profile start with Open on 2.4 GHz, join WPA2 on the same band,
 then test Open and WPA2 on an eligible 5 GHz channel. Return to Open on

@@ -1,3 +1,4 @@
+#include "RtwConnectionLifecycle.hpp"
 #include <cassert>
 #include <cstring>
 
@@ -145,60 +146,101 @@ struct LinkEvents {
     }
 };
 
-struct WakeReconnect {
-    bool candidate = false;
-    bool pending = false;
-    bool userDisabled = false;
-    bool connected = false;
-    unsigned attempts = 0;
-    unsigned errors = 0;
+static void checkWakeProfile() {
+    using namespace RtwConnectionLifecycle;
+    WakeProfile profile = {};
+    profile.arm(false);
+    assert(!profile.canScan(true,false)); // No authorized profile
+    profile.valid = true;
+    profile.arm(false);
+    assert(!profile.canScan(false,false) && !profile.canScan(true,true));
+    for (unsigned i = 0; i < 3; ++i) {
+        // RTC maintenance wakes can repeat or promote directly.
+        assert(!(profile.canScan(true,false) && allowWake(0,9,false)));
+        assert(profile.valid && profile.pending);
+        profile.consume();
+        profile.arm(false);
+    }
+    assert(!allowWake(9,15,true) && allowWake(9,15,false));
+    for (unsigned i = 0; i < 3; ++i) {
+        assert(profile.canScan(true,false));
+        profile.scanning = true;
+        assert(!profile.canScan(true,false));
+        profile.consume(); // Network seen, Auth/Assoc/M1 underway
+        assert(profile.valid && !profile.canScan(true,false));
+        profile.arm(false); // Sleeping again mid-handshake
+    }
+    profile.scanning = profile.triedFullSweep = true;
+    profile.arm(false);
+    assert(profile.canScan(true,false) && !profile.triedFullSweep);
+    profile.arm(true);
+    assert(!profile.canScan(true,false));
+    profile = {}; // Cancel, absent AP or deliberate disconnect
+    profile.arm(false);
+    assert(!profile.pending && !profile.valid);
+}
 
-    void connectAuthorized() { connected = true; candidate = true; }
-    // Mirrors disconnectFromNetwork(): only sleep and non-user interface
-    // disable preserve the candidate.
-    void disconnect(const char* reason) {
-        bool keep = std::strcmp(reason, "system-sleep") == 0 ||
-                    (std::strcmp(reason, "interface-disabled") == 0 &&
-                     !userDisabled);
-        if (!keep) { candidate = false; pending = false; }
-        connected = false;
+static void checkFirmwarePoll() {
+    using namespace RtwConnectionLifecycle;
+    for (unsigned readyAt = 0; readyAt <= 1101; ++readyAt) {
+        unsigned reads = 0, busyUs = 0, sleepMs = 0;
+        bool ok = waitFirmwareReady(
+            [&] { return reads++ == readyAt ? 0xabccf078U : 0xffffffffU; },
+            [&](unsigned us) { busyUs += us; }, [&](unsigned ms) { sleepMs += ms; });
+        assert(ok == (readyAt <= 1100));
+        assert(reads == (ok ? readyAt + 1 : 1101));
+        assert(busyUs == (readyAt < 1000 ? readyAt * 10 : 10000));
+        assert(sleepMs == (readyAt <= 1000 ? 0 : ok ? readyAt - 1000 : 100));
     }
-    void sleep() {
-        if (connected) disconnect("system-sleep");
-        pending = candidate && !userDisabled;
-    }
-    // Interface enable while awake without suspend drops the candidate.
-    void enable() { if (!pending) candidate = false; }
-    void postWakeScan(bool networkSeen) {
-        if (!pending) return;
-        pending = false;
-        if (!candidate) return;
-        candidate = false;
-        if (networkSeen) { attempts++; connected = true; }
-    }
-};
+}
+
+static void checkOutputRestart() {
+    using namespace RtwConnectionLifecycle;
+    OutputRestart restart = {};
+    assert(!restart.scanEnded(true));
+    assert(restart.keysReady());
+    assert(!restart.keysReady());
+    assert(restart.scanEnded(false)); // M4 drain ended before Leave
+    assert(!restart.keysReady());
+    assert(!restart.scanEnded(true));
+    restart = {}; // Teardown invalidates a pending restart
+    assert(!restart.keysReady());
+}
 
 int main() {
-    WakeReconnect present;
-    present.connectAuthorized();
-    present.sleep();
-    present.enable();
-    present.postWakeScan(true);
-    assert(present.attempts == 1 && present.connected && present.errors == 0);
-
-    WakeReconnect absent;
-    absent.connectAuthorized();
-    absent.sleep();
-    absent.enable();
-    absent.postWakeScan(false);
-    assert(absent.attempts == 0 && !absent.connected && absent.errors == 0);
-
-    WakeReconnect manual;
-    manual.connectAuthorized();
-    manual.disconnect("interface-disabled");
-    manual.enable();
-    manual.postWakeScan(true);
-    assert(manual.attempts == 0 && !manual.connected && !manual.candidate);
+    using namespace RtwConnectionLifecycle;
+    // Full -> sleep -> maintenance -> sleep -> maintenance -> full.
+    assert(allowWake(0,15,false));
+    assert(!allowWake(15,0,true));
+    assert(!allowWake(0,9,false));
+    assert(!allowWake(9,0,true));
+    assert(!allowWake(0,9,false));
+    assert(!allowWake(9,15,true));
+    assert(allowWake(9,15,false));
+    assert(!allowWake(15,9,true));
+    assert(!allowWake(0,0,false));
+    assert(!attemptExpired(1,true,true,false));
+    assert(attemptExpired(1,true,false,false)); // queued across power-off
+    assert(attemptExpired(1,false,false,false)); // orphaned pending result
+    assert(attemptExpired(scanBudget,true,true,false));
+    assert(!attemptExpired(attemptBudget-1,false,false,true));
+    assert(attemptExpired(attemptBudget,false,false,true));
+    RxBoundary boundary = {};
+    assert(boundary.capture(500,510,2U << 16));
+    for (unsigned i = 500; i < 504; ++i) assert(!boundary.reached(i));
+    assert(boundary.reached(504));
+    assert(boundary.capture(520,18,18U << 16) && boundary.reached(520));
+    assert(!boundary.capture(521,19,0xffffffff));
+    for (unsigned rp = 0; rp < 512; ++rp) {
+        for (unsigned count = 0; count < 512; ++count) {
+            const unsigned wp = (rp+count)%512;
+            assert(boundary.capture(9000,rp,wp << 16));
+            assert(!boundary.reached(8999+count) && boundary.reached(9000+count));
+        }
+    }
+    checkWakeProfile();
+    checkOutputRestart();
+    checkFirmwarePoll();
 
     Lifecycle interfaceCycle;
     interfaceCycle.disableInterface();

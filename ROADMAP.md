@@ -147,6 +147,11 @@ coverage. Verify both profiles on hardware with DHCP, bidirectional traffic,
 GTK rotation and a return to Open 2.4 GHz after a band change. See the
 [Skywalk test matrix](SKYWALK.md#experimental-changes-for-v011).
 
+The Ethernet frontend now uses the macOS system region, passive DFS station
+discovery and per-rate power validation. It follows eligible channel changes
+by reconnecting to the same BSSID and supports WPA2-Personal/CCMP rekeying.
+These paths require hardware qualification.
+
 ## Later work
 
 ### Skywalk on macOS 26
@@ -154,27 +159,14 @@ GTK rotation and a return to Open 2.4 GHz after a band change. See the
 Port Skywalk to macOS 26 if native Wi-Fi can work without OCLP. Feasibility
 of that configuration remains unverified.
 
-### DFS support for station mode
+### DFS hardware qualification and Skywalk
 
-Planned DFS support covers the STA/client role. Skywalk can use the Wi-Fi
-country supplied by Apple80211. The Ethernet frontend still needs a source
-for local regulatory policy.
-
-- implement country-specific channel, transmit, and power-limit policy with
-  fail-closed behavior for an unavailable or unsupported region;
-- enable DFS-channel association and transmission only when the regional policy,
-  board calibration, channel width, and rate-specific power profile all validate;
-- keep DFS scanning passive and apply the same policy to discovery, connection,
-  channel changes, and ongoing transmit;
-- follow the access point's Channel Switch Announcement and stop transmitting
-  or disconnect when a destination channel cannot be used safely;
-- validate DFS-channel operation, channel-switch behavior, and non-DFS
-  regression on hardware.
-
-In STA/client mode, the access point is responsible for CAC and radar detection
-before and during its DFS operation. The client does not implement AP-mode CAC,
-radar sensing, or channel evacuation; it must honor the AP's channel-switch
-announcement and cease operation when policy or channel state is invalid. Users must check that the active regulatory profile matches their location. AP-mode DFS is not included.
+Ethernet v0.1.1 adds experimental station-side DFS, CSA/ECSA reassociation and
+WPA2-Personal/CCMP key rotation. Validate the new channel policy, transmit
+power, AP-directed switches, key changes, sleep/wake and ordinary channel
+regression on hardware. See [hardware acceptance](docs/HARDWARE_ACCEPTANCE.md).
+Skywalk still needs its own station DFS and channel switch implementation.
+The AP performs CAC and radar detection. AP mode remains outside this scope.
 
 ### Expanded Wi-Fi security
 

@@ -3,12 +3,17 @@
 This file records the provenance and redistribution status of code and binary
 components used by RealtekRTL8822C.
 
-## Skywalk regulatory data
+## Regulatory data
 
-The Skywalk channel and power tables include data from wireless-regdb
+The Ethernet and Skywalk channel and power tables include data from wireless-regdb
 revision `da89bb8dac619847fb8dad91e1d4a5306a07b066` under the ISC license.
-The Skywalk bundles include the [license](skywalk/licenses/wireless-regdb)
-and [component notices](skywalk/THIRD_PARTY_NOTICES.md).
+Both kexts include the [license](skywalk/licenses/wireless-regdb).
+The [Skywalk component notices](skywalk/THIRD_PARTY_NOTICES.md) cover its
+separate tables. Ethernet uses the pinned upstream
+[db.txt](https://kernel.googlesource.com/pub/scm/linux/kernel/git/wens/wireless-regdb/+/da89bb8dac619847fb8dad91e1d4a5306a07b066/db.txt),
+rtw88 country mappings and RTL8822C type 0 and type 5 limits. See
+[scripts/generate_ethernet_rules.py](scripts/generate_ethernet_rules.py) for
+source hashes and [the verification instructions](docs/ARCHITECTURE.md#ethernet-station-policy).
 
 ## Linux rtw88
 

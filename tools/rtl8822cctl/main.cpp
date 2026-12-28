@@ -161,12 +161,17 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    // Use macOS Language & Region as a policy input. The driver still keeps
-    // unknown regions fail-closed and does not enable DFS transmission here.
-    kern_return_t regionResult = RTWClientSyncSystemRegion();
-    if (regionResult != kIOReturnSuccess && regionResult != kIOReturnUnsupported)
+    // Refresh station policy before scanning, connecting or reporting status.
+    const bool needsRegion = cmd == "scan" || cmd == "connect" || cmd == "status" || cmd == "bss";
+    kern_return_t regionResult = needsRegion ? RTWClientSyncSystemRegion() : kIOReturnSuccess;
+    if (regionResult != kIOReturnSuccess && regionResult != kIOReturnUnsupported) {
         std::cerr << "Unable to synchronize the macOS system region (0x"
                   << std::hex << regionResult << std::dec << ").\n";
+        if (cmd == "connect" || cmd == "scan") {
+            IOObjectRelease(service);
+            return 2;
+        }
+    }
 
     if (cmd == "bss") {
         char snapshot[64 * 1024];
@@ -196,20 +201,32 @@ int main(int argc, char* argv[]) {
             "DriverVersion",
             "BuildConfiguration",
             "PowerState",
+            "WakeReconnectState",
+            "ConnectionAttemptID",
+            "ConnectionPhase",
+            "ConnectionResult",
+            "ConnectionFailureCode",
+            "ScanState",
             "InterfaceState",
             "DriverStatus",
             "WiFiStatus",
             "ConnectedSSID",
+            "ConnectedBSSID",
             "SystemRegionCode",
             "SystemRegionReceived",
             "SystemRegionPolicy",
             "SystemRegionPowerDomain2GHz",
             "SystemRegionPowerDomain5GHz",
             "SystemRegionDfsRegion",
+            "DFSRegionEligible",
             "DFSChannelTxEnabled",
+            "ChannelIndoorOnly",
+            "ChannelLimitDbm",
+            "ChannelSwitchState",
             "ScanResults",
             "Hardware_CHIP_VERSION",
 #if RTW_DEBUG
+            "Debug_LastConnectionProgress",
             "Debug_PM_Registration",
             "Debug_PM_Provider_Managed",
             "Debug_EFUSE_MAC",
@@ -349,7 +366,7 @@ int main(int argc, char* argv[]) {
             bool observedActive = false;
             bool completed = false;
             std::cout << "Scan started; waiting for completion...\n";
-            for (int i = 0; i < 150; i++) {
+            for (int i = 0; i < 170; i++) {
                 if (readStringProperty(service, CFSTR("ScanState"), state)) {
                     if (state.find("active=1") != std::string::npos)
                         observedActive = true;
@@ -408,7 +425,7 @@ int main(int argc, char* argv[]) {
                 std::string state;
                 bool observedActive = (scanKr == kIOReturnBusy);
                 bool completed = false;
-                for (int i = 0; i < 160; i++) {
+                for (int i = 0; i < 170; i++) {
                     if (readStringProperty(service, CFSTR("ScanState"), state)) {
                         if (state.find("active=1") != std::string::npos) {
                             observedActive = true;
@@ -437,17 +454,15 @@ int main(int argc, char* argv[]) {
         if (kr == kIOReturnSuccess) {
             std::cout << "Connect command successfully sent to RealtekRTL8822C for SSID: " << ssid << "\n";
         } else if (kr == kIOReturnUnsupported) {
-            std::cerr << "The network '" << ssid << "' does not offer the supported "
-                      << "WPA2-PSK/CCMP suite, or requires management-frame protection. "
-#if RTW_DEBUG
-                      << "Check Debug_Security_State in 'rtl8822cctl report'.\n";
-#else
-                      << "Check the network security settings.\n";
-#endif
+            std::string reason;
+            if (readStringProperty(service, CFSTR("DriverStatus"), reason) && !reason.empty())
+                std::cerr << reason << "\n";
+            else
+                std::cerr << "The selected channel or security configuration is unavailable.\n";
             IOObjectRelease(service);
             return 3;
         } else if (kr == kIOReturnBadArgument) {
-            std::cerr << "A WPA2 password must contain 8-63 characters, or be a "
+            std::cerr << "A WPA2 password must contain 8-63 UTF-8 bytes, or be a "
                       << "64-digit hexadecimal PMK.\n";
             IOObjectRelease(service);
             return 4;

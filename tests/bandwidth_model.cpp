@@ -21,8 +21,8 @@ static std::uint32_t rf18(std::uint8_t center, std::uint8_t bandwidth)
 {
     const std::uint32_t bw = bandwidth == 2 ? 0x1000U :
                              (bandwidth == 1 ? 0x2000U : 0x3000U);
-    const std::uint32_t rfsi = center > 140 ? 0x40000U :
-                               (center >= 80 ? 0x20000U : 0U);
+    const std::uint32_t rfsi = center >= 149 ? 0x40000U :
+                               (center >= 100 && center <= 144 ? 0x20000U : 0U);
     return 0x10100U | rfsi | bw | center;
 }
 
@@ -119,6 +119,8 @@ int main()
     assert(primaryIndex(161, 155) == 3U);
     assert(dataSc(2, primaryIndex(149, 155)) == 0xa4U);
     assert(dataSc(2, primaryIndex(157, 155)) == 0x91U);
+    assert(rf18(142, 1) == 0x3218eU);
+    assert(rf18(144, 0) == 0x33190U);
     assert(rf18(155, 2) == 0x5119bU);
     assert(rf18(151, 1) == 0x52197U);
     assert(rf18(159, 1) == 0x5219fU);

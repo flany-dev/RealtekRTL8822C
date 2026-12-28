@@ -17,7 +17,7 @@ RealtekRTL8822C is an x86_64 macOS PCIe driver for the Realtek RTL8822CE
 
 Enable only one driver for the device in a boot configuration.
 
-**Check the Wi-Fi country before use.** Apple80211 country requests take
+**Check the Skywalk Wi-Fi country before use.** Apple80211 country requests take
 priority. If macOS sends none, Skywalk uses the build setting, then a known
 board country and finally US. Outside the US, build for the country of use,
 for example `make -j4 all SKYWALK_REGION=RU` for Russia. Use
@@ -26,7 +26,7 @@ limits. See the [Skywalk guide](SKYWALK.md#experimental-changes-for-v011).
 
 ## Ethernet support
 
-The maintainer tested both v0.1.0 Ethernet profiles on macOS 15.8.5 Sequoia
+Both v0.1.0 Ethernet profiles were validated on macOS 15.8.5 Sequoia
 (`24H350`) and macOS 26.7.4 Tahoe (`25G429`).
 Previous Ethernet releases were also validated on macOS 14 Sonoma.
 AppleVTD/IOMMU is optional. The Ethernet path has been validated with DMA
@@ -52,16 +52,37 @@ the Ethernet qualification matrix.
 
 ## Ethernet channel policy and limitations
 
-5 GHz transmission is limited to FCC/US non-DFS channels 36/40/44/48 and
-149/153/157/161/165 and requires valid board-specific EFUSE power data. The
-menu app and CLI pass the macOS Language & Region country code to the driver as
-a policy input. This handoff does not verify physical location or alter the
-current transmit limits. Users remain responsible for selecting their actual
-region; DFS channels are receive-only and DFS transmission remains disabled.
+**Experimental in v0.1.1.** Ethernet can join Open and WPA2-Personal/CCMP
+networks on eligible DFS channels in station mode. The access point handles
+radar detection and channel availability checks. The station scans passively,
+waits for a matching beacon after tuning, and stops transmission on a channel
+switch announcement. Following a switch requires a new association and can
+interrupt traffic while the AP completes its channel check.
 
-The following are not supported:
+The Ethernet driver defers automatic reconnection during macOS maintenance
+wakes. You can cancel a pending join or select another network directly.
+A WPA2 connection and sustained traffic were verified on DFS channel 52 at
+80 MHz in development, and ordinary sleep/wake recovery was verified. Channel
+switches, radiated power, key rotation and the release binaries still need
+hardware qualification.
 
-- DFS/CAC and 5 GHz transmission outside the guarded channel set;
+Set **System Settings → General → Language & Region → Region** to the country
+of operation. The Ethernet app and CLI pass this setting to the kext. It cannot
+verify the physical location or whether the computer is indoors. Respect local
+indoor and power limits. An unknown or missing region leaves all 5 GHz channels
+receive-only. Channels 1–11 retain the previous 2.4 GHz policy. Channels 12 and
+13 remain passive. A region change disconnects an active 5 GHz link. The
+country label broadcast by an access point leaves the macOS region in effect.
+Advertised channel coverage and power limits can further restrict that link.
+
+The driver checks the entire occupied bandwidth, local rules, AP power
+constraints, board calibration and per-rate limits. See the
+[Ethernet architecture](docs/ARCHITECTURE.md#ethernet-station-policy) and
+[hardware acceptance procedure](docs/HARDWARE_ACCEPTANCE.md).
+
+Unsupported features include
+
+- AP operation, local radar sensing and AP-mode CAC
 - WPA1/TKIP, WPA3/SAE, Enterprise authentication, and required PMF;
 - Apple's own Wi-Fi menu integration, IO80211 integration, AirDrop, and AWDL;
 - Apple Silicon or Realtek devices other than RTL8822CE `10ec:c822`;
@@ -142,7 +163,7 @@ standalone menu app. The Skywalk archives are built for macOS 15.8.5
 With the [Skywalk build inputs](SKYWALK.md#build-inputs) configured on the
 qualified target, `make release-assets` runs both verification suites and
 stages the GitHub Release ZIPs and SHA-256 checksums in
-`build/release-assets/`. It accepts only the default region policy. Regional
+`build/release-assets/`. It accepts the standard US Skywalk fallback. Regional
 builds stay local. The Ethernet verification gate used by GitHub
 Actions (`make release-check`) also needs the pinned Linux rtw88 checkout
 listed in [firmware provenance](firmware/README.md). This checkout is used

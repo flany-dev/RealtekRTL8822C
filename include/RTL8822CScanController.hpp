@@ -57,6 +57,9 @@ public:
                const HardwareOperations& hardware,
                const TransportOperations& transport);
     bool advance();
+    // Stop after draining pending transmissions, restoring home and closing firmware scan.
+    bool requestEarlyCompletion();
+    bool completedEarly() const { return _finishEarly && _phase == Phase::Complete; }
     // Lifecycle teardown restores radio state without restarting packet output.
     void cancel(bool restoreHome = true, bool resumeOutput = true);
     Phase phase() const { return _phase; }
@@ -89,6 +92,7 @@ private:
     bool _homeRestored;
     bool _away;
     bool _outputPaused;
+    bool _finishEarly;
     bool _leaveCompleted;
     bool _leaveResumeOutput;
     bool _leaveRestoreHome;

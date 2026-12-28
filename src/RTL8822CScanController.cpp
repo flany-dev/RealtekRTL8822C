@@ -6,7 +6,7 @@ RTL8822CScanController::RTL8822CScanController()
     : _phase(Phase::Idle), _mode(Mode::Disconnected), _channels(nullptr),
       _count(0), _index(0), _hardware{}, _transport{}, _entered(false),
       _hardwareEntered(false), _homeRestored(true), _away(false),
-      _outputPaused(false), _leaveCompleted(false), _leaveResumeOutput(false),
+      _outputPaused(false), _finishEarly(false), _leaveCompleted(false), _leaveResumeOutput(false),
       _leaveRestoreHome(false), _leaveRequested(false), _drainRetries(0),
       _nextDelayMs(0),
       _failure(Failure::None), _probeRequests(0), _probeFailures(0),
@@ -38,6 +38,7 @@ bool RTL8822CScanController::begin(Mode mode, const Channel* channels,
     _hardwareEntered = false;
     _away = false;
     _outputPaused = false;
+    _finishEarly = false;
     _leaveCompleted = false;
     _leaveResumeOutput = false;
     _leaveRestoreHome = false;
@@ -84,6 +85,12 @@ bool RTL8822CScanController::advance() {
     if (!_entered) return _phase == Phase::Complete;
     if (_phase == Phase::Leave) {
         finalizeLeave(_hardware.pollLeave(_hardware.context));
+        return _entered || _phase == Phase::Complete;
+    }
+    if (_finishEarly) {
+        pauseOutput(true);
+        if (!drainReady()) return _entered;
+        finish(true, Failure::None, true);
         return _entered || _phase == Phase::Complete;
     }
     if (_phase == Phase::Drain) {
@@ -140,6 +147,12 @@ bool RTL8822CScanController::advance() {
     return false;
 }
 
+bool RTL8822CScanController::requestEarlyCompletion() {
+    if (!_entered || _phase == Phase::Leave || _finishEarly) return false;
+    _finishEarly = true;
+    return true;
+}
+
 void RTL8822CScanController::finish(bool completed, Failure failure, bool restoreHome,
                                    bool resumeOutput) {
     if (!_entered) return;
@@ -148,6 +161,10 @@ void RTL8822CScanController::finish(bool completed, Failure failure, bool restor
     if (_mode == Mode::Connected && _away) {
         _homeRestored = restoreHome && _hardware.restoreHome(_hardware.context);
         if (_homeRestored) _away = false;
+        else if (completed) {
+            completed = false;
+            failure = Failure::RestoreHome;
+        }
     }
     _leaveCompleted = completed;
     _leaveResumeOutput = resumeOutput;

@@ -14,7 +14,24 @@
 - Hardened link loss and session cleanup. Separated TID 0 sequence numbers
   from non-QoS key replies during group rekeying.
 - Restricted release archive contents and removed local compilation paths
-  from Ethernet debug symbols. No Ethernet data path changes.
+  from Ethernet debug symbols.
+- Added experimental Ethernet DFS station operation with passive beacon
+  confirmation, regional 5 GHz power checks and CSA/ECSA reassociation.
+- Added Ethernet WPA2-Personal/CCMP pairwise and group rekey handling,
+  idempotent retries, separate non-QoS sequence numbers and BSSID selection
+  in the menu app. Hardware qualification is pending.
+- Deferred Ethernet automatic discovery until full wake. Retired interrupted
+  requests on sleep, bounded connection attempts and kept network selection
+  available during reconnection. Repeated cancellation preserves the firmware
+  scan completion timer.
+- Published Ethernet scan results incrementally and allowed selection before
+  the full sweep finishes. Added passive refresh every 15 seconds while the
+  scrollable network menu is open, animated row changes, a hidden/unsupported
+  filter, and password saving after a successful handshake.
+- Aligned Ethernet EAPOL transmit rates with rtw88 and added Debug ACK
+  reports. Tightened PCI and EFUSE initialization, preserved the station
+  address on resume, and reset both HT rate sections on return to 2.4 GHz.
+- Corrected Ethernet Block Ack teardown and retry handling.
 
 ## 0.1.0
 
@@ -100,9 +117,8 @@
   v3 selector provides explicit unsupported-security and connection eligibility;
   the new app falls back to v2 with older kexts and rejects unknown security values.
 - Retain the proven WLAN-only coexistence grant policy (`Ind38=0x00007703`) at
-  startup, resume, and association while documenting the Bluetooth coexistence
-  boundary in `docs/BLUETOOTH_COEXISTENCE_AUDIT.md`; dynamic BT report/TDMA
-  arbitration remains out of scope.
+  startup, resume, and association. Dynamic BT report/TDMA arbitration
+  remains out of scope.
 
 ## 0.0.5 - 2026-08-17
 

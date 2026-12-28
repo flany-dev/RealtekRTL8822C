@@ -141,7 +141,7 @@ int32_t RTWClientSendSystemRegion(const char* alpha2) {
 
 int32_t RTWClientSyncSystemRegion(void) {
     CFLocaleRef locale = CFLocaleCopyCurrent();
-    if (!locale) return kIOReturnNotFound;
+    if (!locale) return RTWClientSendSystemRegion("00");
     CFTypeRef value = CFLocaleGetValue(locale, kCFLocaleCountryCode);
     char alpha2[16] = {0};
     bool copied = false;
@@ -175,8 +175,10 @@ int32_t RTWClientSyncSystemRegion(void) {
     return RTWClientSendSystemRegion(alpha2);
 }
 
-int32_t RTWClientSendCommand(uint32_t command, const char* ssid,
-                             const char* password, uint32_t enabled) {
+static int32_t RTWSendRequest(uint32_t command, const char* ssid,
+                              const char* password, uint32_t enabled, const uint8_t* bssid) {
+    if ((ssid && strnlen(ssid, 33) > 32) || (password && strnlen(password, 65) > 64))
+        return kIOReturnBadArgument;
     io_service_t service = RTWCopyService();
     if (!service) return kIOReturnNotFound;
 
@@ -186,20 +188,29 @@ int32_t RTWClientSendCommand(uint32_t command, const char* ssid,
     IOObjectRelease(service);
     if (result != kIOReturnSuccess) return result;
 
-    struct RTL8822CUserClientCommand request;
-    memset(&request, 0, sizeof(request));
-    request.version = RTL8822C_USER_CLIENT_PROTOCOL_VERSION;
-    request.command = command;
-    request.enabled = enabled ? 1U : 0U;
-    if (ssid) strlcpy(request.ssid, ssid, sizeof(request.ssid));
-    if (password) strlcpy(request.password, password, sizeof(request.password));
-
-    result = IOConnectCallStructMethod(
-        connection, kRTL8822CUserClientSelectorCommand,
-        &request, sizeof(request), NULL, NULL);
-    RTWSecureZero(&request, sizeof(request));
+    struct RTL8822CUserClientBss input = {0};
+    input.request.version = RTL8822C_USER_CLIENT_PROTOCOL_VERSION;
+    input.request.command = command;
+    input.request.enabled = enabled ? 1U : 0U;
+    if (ssid) strlcpy(input.request.ssid, ssid, sizeof(input.request.ssid));
+    if (password) strlcpy(input.request.password, password, sizeof(input.request.password));
+    if (bssid) memcpy(input.bssid, bssid, sizeof(input.bssid));
+    result = IOConnectCallStructMethod(connection,
+        bssid ? kRTL8822CUserClientSelectorConnectBss : kRTL8822CUserClientSelectorCommand,
+        &input, bssid ? sizeof(input) : sizeof(input.request), NULL, NULL);
+    RTWSecureZero(&input, sizeof(input));
     IOServiceClose(connection);
     return result;
+}
+
+int32_t RTWClientSendCommand(uint32_t command, const char* ssid,
+                             const char* password, uint32_t enabled) {
+    return RTWSendRequest(command, ssid, password, enabled, NULL);
+}
+
+int32_t RTWClientConnectBss(const char* ssid, const char* password, const uint8_t* bssid) {
+    if (!RTL8822CValidBssid(bssid)) return kIOReturnBadArgument;
+    return RTWSendRequest(kRTL8822CUserCommandConnect, ssid, password, 0, bssid);
 }
 
 static bool RTWAppendJSON(char* output, size_t capacity, size_t* used,
@@ -430,11 +441,25 @@ int32_t RTWClientCopyReport(char* output, size_t outputCapacity,
                         strcmp(key, "BuildConfiguration") == 0 ||
                         strcmp(key, "DriverBuildTargetMacOS") == 0 ||
                         strcmp(key, "PowerState") == 0 ||
+                        strcmp(key, "WakeReconnectState") == 0 ||
+                        strcmp(key, "ConnectionCredentialVerified") == 0 ||
                         strcmp(key, "InterfaceState") == 0 ||
                         strcmp(key, "InterfaceUserEnabled") == 0 ||
                         strcmp(key, "DriverStatus") == 0 ||
                         strcmp(key, "WiFiStatus") == 0 ||
                         strcmp(key, "ConnectedSSID") == 0 ||
+                        strcmp(key, "ConnectedBSSID") == 0 ||
+                        strcmp(key, "SystemRegionCode") == 0 ||
+                        strcmp(key, "SystemRegionReceived") == 0 ||
+                        strcmp(key, "SystemRegionPolicy") == 0 ||
+                        strcmp(key, "SystemRegionPowerDomain2GHz") == 0 ||
+                        strcmp(key, "SystemRegionPowerDomain5GHz") == 0 ||
+                        strcmp(key, "SystemRegionDfsRegion") == 0 ||
+                        strcmp(key, "DFSRegionEligible") == 0 ||
+                        strcmp(key, "DFSChannelTxEnabled") == 0 ||
+                        strcmp(key, "ChannelLimitDbm") == 0 ||
+                        strcmp(key, "ChannelIndoorOnly") == 0 ||
+                        strcmp(key, "ChannelSwitchState") == 0 ||
                         strcmp(key, "SignalStrength") == 0 ||
                         strcmp(key, "ScanGeneration") == 0 ||
                         strcmp(key, "ScanState") == 0 ||

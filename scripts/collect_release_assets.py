@@ -9,7 +9,7 @@ import shutil
 import tempfile
 import zipfile
 
-from create_release_archive import create_archive
+from create_release_archive import create_archive, verify_entry
 
 
 def sha256(data):
@@ -43,8 +43,7 @@ def verify_archive(path, root, required):
             contents = archive.read(f"{root}/{name}")
             if contents != source.read_bytes():
                 raise ValueError(f"{path.name} contains stale data for {name}")
-            if any(marker in contents for marker in (b"/Users/", b"/Volumes/", b"/var/folders/")):
-                raise ValueError(f"{path.name} contains a local path in {name}")
+            verify_entry(PurePosixPath(root, name), contents)
 
 
 def collect(build_number):
@@ -83,7 +82,7 @@ def collect(build_number):
             required = {prefix + name: ethernet / name for name in (
                 "Contents/Info.plist", "Contents/MacOS/RealtekRTL8822C",
                 "Contents/Resources/LICENSE", "Contents/Resources/LICENCE.rtlwifi_firmware.txt",
-                "Contents/Resources/rtw88-BSD-3-Clause",
+                "Contents/Resources/rtw88-BSD-3-Clause", "Contents/Resources/wireless-regdb",
             )}
             if profile == "Debug":
                 required["rtl8822cctl"] = directory / "rtl8822cctl"

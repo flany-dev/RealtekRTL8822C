@@ -1,4 +1,7 @@
 .DS_Store
+._*
+.AppleDouble/
+__MACOSX/
 *.o
 *.d
 *.log
@@ -16,6 +19,11 @@ docs/internal/
 *.kc
 *.ips
 *.panic
+*.pcap
+*.pcapng
+*.logarchive/
+*.mobileprovision
+*.p12
 firmware/rtw8822c_fw.h
 AGENTS.md
 .rtl8822c-local.mk

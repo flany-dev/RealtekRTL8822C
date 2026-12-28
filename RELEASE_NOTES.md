@@ -1,10 +1,10 @@
-# RealtekRTL8822C v0.1.1 release candidate
+# RealtekRTL8822C v0.1.1
 
-This update includes Ethernet 0.1.1 and Skywalk 0.0.2 for the x86_64 Realtek RTL8822CE
-(`10ec:c822`). Enable one driver for this device in each OpenCore
-configuration. Hardware qualification is still in progress.
+This release includes Ethernet 0.1.1 and Skywalk 0.0.2 for the x86_64 Realtek
+RTL8822CE (`10ec:c822`). Enable one driver for this device in each OpenCore
+configuration.
 
-## Planned archives
+## Downloads
 
 | Archive | Contents |
 | --- | --- |
@@ -41,9 +41,6 @@ after macOS updates. See the [Skywalk guide](SKYWALK.md).
 
 ## Ethernet
 
-The following Ethernet changes are experimental until both profiles pass the
-[hardware matrix](docs/HARDWARE_ACCEPTANCE.md).
-
 - Use the macOS Language & Region setting for 5 GHz channel and power limits.
   An unknown region blocks 5 GHz TX. Check the region and indoor restrictions
   before use.
@@ -73,21 +70,8 @@ macOS 26. On `24H350`, Debug completed WPA2, carried protected traffic on
 DFS channel 52 at VHT80, and restored the same channel and width after a
 connected passive scan. Ordinary sleep/wake was verified separately in
 development. CSA/ECSA under load, measured RF power, and rekey qualification
-remain pending.
-
-The previous Ethernet baseline includes these features.
-
-- Uses static hardware PTA and band-aware Bluetooth coexistence. Dynamic
-  TDMA and Bluetooth profile tracking remain outside this release's scope.
-- Prefers MSI and falls back to a legacy PCI interrupt if MSI registration fails.
-- Adjusts scan dwell and distinguishes retransmitted RX ADDBA requests from
-  new agreements with a different starting sequence.
-- Supports Open and WPA2-Personal/CCMP across 2.4 GHz and the guarded
-  non-DFS 5 GHz channels.
-
-Both v0.1.0 Ethernet profiles were validated on macOS 15.8.5
-(`24H350`) and macOS 26.7.4 Tahoe (`25G429`).
-The [README](README.md) lists channel and compatibility limits.
+remain pending. See the [hardware acceptance matrix](docs/HARDWARE_ACCEPTANCE.md)
+for the remaining scenarios.
 
 ## Build and installation
 
@@ -95,6 +79,12 @@ The root build puts both kexts in each Debug and Release output directory.
 MacKernelSDK is pinned as a Git submodule. Skywalk's WLAN declarations
 are part of the project and the builder verifies the destination ABI
 against its Boot Kernel Collection.
+
+To reproduce the download set on the release target, run `make clean` and
+then `make release-assets`. The build uses the standard US Skywalk fallback
+and stages the five ZIP files and checksum list in `build/release-assets/`.
+The Ethernet verification suite uses the pinned rtw88 checkout in
+[firmware provenance](firmware/README.md).
 
 Install the selected kext manually and reboot using its matching OpenCore
 entry. Keep a bootable fallback configuration. Use the matching Ethernet

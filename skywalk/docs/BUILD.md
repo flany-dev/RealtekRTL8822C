@@ -12,15 +12,16 @@ entry in the following order.
 3. US for a board without a recognized country.
 
 Build for the operating location and verify the applied country before use.
-For example, from the combined checkout in Russia run
+For example, to set the fallback explicitly for operation in the United States,
+run these commands from the combined checkout.
 
 ```sh
 make clean
-make -j4 all SKYWALK_REGION=RU
-make -j4 skywalk-check SKYWALK_REGION=RU
+make -j4 all SKYWALK_REGION=US
+make -j4 skywalk-check SKYWALK_REGION=US
 ```
 
-For a standalone tree use `make -j4 check SKYWALK_REGION=RU`. Keep the
+For a standalone tree use `make -j4 check SKYWALK_REGION=US`. Keep the
 same flag for every rebuild and check. Use uppercase country entries from
 `include/RtwStationRules.hpp`. A system SET of `00` always limits TX to
 channels 1–11. A null request clears the override. AP labels such as DB and

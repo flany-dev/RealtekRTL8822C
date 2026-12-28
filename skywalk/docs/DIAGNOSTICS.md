@@ -29,7 +29,7 @@ its PCI provider.
 | Join | `RTL8822C.Debug.Join.Failure.Generation` | Most recent non-abort failure retained across reconnect. Read Channel, Associated, WaitingForProof, Outcome, PeerReason, Status and Handled in the same group. |
 | Block Ack | `RTL8822C.Debug.BlockAck.RxEstablished` | Whether the receive agreement is active |
 
-An applied value of 12336 means `00`, 21842 means RU and 21333 means US.
+An applied value of 12336 means `00` and 21333 means `US`.
 If `Join.Unsupported.ChannelAllowed` is false, the driver rejected the
 primary before authentication. PowerValid is absent when the AP or region
 already prevents admission. An airportd scan observation alone does not

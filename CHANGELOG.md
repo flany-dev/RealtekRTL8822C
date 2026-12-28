@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.1 (unreleased)
+## 0.1.1
 
 - Updated Skywalk to 0.0.2 with WPA2-Personal/CCMP, native password failure
   reporting, replay checks and GTK rotation.
@@ -302,7 +302,7 @@
 - Propagated scan programming failures, cancellation, and timeout states to the
   CLI and menu application instead of reporting an accepted asynchronous
   command as completed.
-- Runtime-confirmed the Release candidate through scanning, WPA2 connection,
+- Validated the Release build through scanning, WPA2 connection,
   reconnect, sustained bidirectional traffic, interface control, and
   sleep/wake with stable traffic delivery.
 - Confirmed that AppleVTD/IOMMU is optional for this driver on the reference

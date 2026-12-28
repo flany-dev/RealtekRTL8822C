@@ -4,11 +4,12 @@
 (`10ec:c822`) on x86_64 macOS 15. It uses the installed `IO80211Family` and
 `IOSkywalkFamily` to make the adapter available through macOS Wi-Fi settings.
 
-**v0.0.2** adds experimental WPA2-Personal with CCMP, native country
-updates, HT20/40 and non-DFS 5 GHz VHT20/40/80. Check the applied Wi-Fi
+Skywalk 0.0.2 supports Open and WPA2-Personal/CCMP, native country updates,
+HT20/40 and non-DFS 5 GHz VHT20/40/80. Check the applied Wi-Fi
 country against your operating location. If macOS sends no country request,
 the fallback order is `SKYWALK_REGION`, a recognized board country, then US.
-For example, use `make check SKYWALK_REGION=RU` in Russia. See the
+For operation in the United States, use `make check SKYWALK_REGION=US`
+to select the fallback explicitly. See the
 [release notes](RELEASE_NOTES.md)
 for region limits and the outstanding hardware checks.
 

@@ -1,11 +1,64 @@
 # RealtekRTL8822C Roadmap
 
-This roadmap describes public release scope. Detailed development history and
-machine-specific diagnostic evidence are intentionally excluded.
+## v0.1.2
 
-Last updated 2026-12-27.
+### Ethernet
 
-## v0.0.1 - complete
+- **2.4 GHz radio and regulatory policy.** Enable active operation on channels
+  12 and 13 where the local rules permit it. Qualify 2.4 GHz HT40 and apply
+  a complete regional transmit-power calculation for this band. Add SAR
+  limits and dynamic PHY tracking, including temperature correction and
+  carrier frequency offset (CFO) compensation.
+- **Protected Management Frames (PMF).** Negotiate PMF and validate protected
+  management-frame handling on networks where PMF is optional or required.
+
+### Skywalk
+
+- **DFS.** Support station operation on eligible DFS channels, with passive
+  discovery, region and power checks, and AP-directed channel switches.
+  The access point performs CAC and radar detection.
+- **System compatibility.** Broaden testing across macOS builds, board and RF
+  configurations, and power transitions. Keep the native ABI and recovery
+  checks for each supported target.
+
+## v0.1.3
+
+### Ethernet
+
+- **WPA2-Enterprise and WPA1-Personal.** Implement 802.1X/EAP authentication
+  and credential handling for WPA2-Enterprise. Add WPA1-Personal with
+  validated cipher suites and explicit selection on mixed networks.
+- **Transmit path.** Use separate hardware queues for the four WMM access
+  categories. Support TX Block Ack across multiple TIDs and TX A-MSDU.
+  Complete the aggregation and PHY parameter configuration.
+
+### Skywalk
+
+- **Native capability reporting.** Verify which adapter capability flags
+  macOS queries and publish the ones the hardware and driver can fulfill.
+  Connect additional hardware features to the corresponding native macOS
+  interfaces and verify their behavior through the system Wi-Fi stack.
+
+## Later work
+
+- Evaluate a macOS 26 Skywalk port that can run without OCLP.
+- Implement WPA3-Personal/SAE with PMF and validate transition-mode handling.
+- Extend the hardware qualification matrix across supported boards, macOS
+  builds, channel widths, and power states.
+- Share common radio inputs and descriptor encoding where the drivers have
+  equivalent contracts. Tie register definitions to the pinned rtw88 source.
+
+## Released versions
+
+### v0.1.1
+
+Ethernet supports DFS station operation and WPA2-Personal/CCMP key rotation.
+The menu app supports live scanning, network filtering, and passive refresh.
+Skywalk 0.0.2 supports WPA2-Personal and non-DFS 5 GHz through the macOS Wi-Fi
+interface. See the [release notes](RELEASE_NOTES.md) for validation scope
+and the [changelog](CHANGELOG.md) for the full changes.
+
+### v0.0.1 - complete
 
 - RTL8822CE `10ec:c822` firmware, EFUSE, calibration, PCI/DMA, interrupt, and
   lifecycle initialization.
@@ -15,7 +68,7 @@ Last updated 2026-12-27.
 - Strict Debug/Release separation, host models, sanitizers, provenance checks,
   reproducible builds, and public release packaging.
 
-## v0.0.2 - complete
+### v0.0.2 - complete
 
 - Native macOS menu bar application and signal-aware status icon.
 - Non-root scan, connect, disconnect, and Wi-Fi on/off controls through a
@@ -24,7 +77,7 @@ Last updated 2026-12-27.
 - Responsive connected scanning, stable sustained traffic, and Release-profile
   lifecycle validation.
 
-## v0.0.3 - complete
+### v0.0.3 - complete
 
 Version 0.0.3 focuses on scan/connection stability and compatibility:
 
@@ -50,7 +103,7 @@ Version 0.0.3 focuses on scan/connection stability and compatibility:
 - Debug and log-free Release hardware validation, including scan, WPA2,
   sustained traffic, interface control, and sleep/wake.
 
-## v0.0.4 - released
+### v0.0.4 - released
 
 Version 0.0.4 expands hardware and system compatibility without changing the
 established channel policy:
@@ -76,7 +129,7 @@ The reference cut-D system completed the v0.0.4 release acceptance matrix on
 macOS 15. The same reference hardware later completed Debug and Release
 validation on macOS 14 as part of v0.0.5.
 
-## v0.0.5 - released
+### v0.0.5 - released
 
 Version 0.0.5 reduces startup allocation pressure and removes Release-only
 diagnostic overhead:
@@ -92,7 +145,7 @@ diagnostic overhead:
 - runtime-confirm both Debug and Release on the reference RTL8822CE cut D
   hardware under macOS 14 Sonoma and macOS 15.
 
-## v0.0.6 - released
+### v0.0.6 - released
 
 Version 0.0.6 corrects scan, connection, and protocol behavior while creating
 modular boundaries for later driver development. It uses the
@@ -128,69 +181,13 @@ group ciphers. WPA1/TKIP, WPA2-Enterprise, and WPA3 remain unsupported. The
 system region is a user-selected policy input and does not verify the computer's
 physical jurisdiction.
 
-## v0.1.0 - released
+### v0.1.0 - released
 
 Version 0.1.0 adds `RTL8822CSkywalk.kext` alongside the existing
 `IOEthernetController` driver. Skywalk supports native Wi-Fi, passive
 discovery, and Open 2.4 GHz HT20 station operation. Its Debug and Release
 binaries are qualified on macOS 15.8.5 (`24H350`). Build tooling selects
 and validates the destination ABI. See the [Skywalk guide](SKYWALK.md).
-
-## v0.1.1 - release candidate
-
-Skywalk 0.0.2 implements WPA2-Personal/CCMP, non-DFS 5 GHz, HT20/40,
-VHT20/40/80, connected scanning, native country changes and a configurable
-fallback on macOS 15. Earlier Debug builds joined WPA2 on both bands and
-carried protected 2.4 GHz traffic at HT40. A boot without a country request
-exposed a pre-authentication rejection on channel 40. The fix now has host
-coverage. Verify both profiles on hardware with DHCP, bidirectional traffic,
-GTK rotation and a return to Open 2.4 GHz after a band change. See the
-[Skywalk test matrix](SKYWALK.md#experimental-changes-for-v011).
-
-The Ethernet frontend now uses the macOS system region, passive DFS station
-discovery and per-rate power validation. It follows eligible channel changes
-by reconnecting to the same BSSID and supports WPA2-Personal/CCMP rekeying.
-These paths require hardware qualification.
-
-## Later work
-
-### Skywalk on macOS 26
-
-Port Skywalk to macOS 26 if native Wi-Fi can work without OCLP. Feasibility
-of that configuration remains unverified.
-
-### DFS hardware qualification and Skywalk
-
-Ethernet v0.1.1 adds experimental station-side DFS, CSA/ECSA reassociation and
-WPA2-Personal/CCMP key rotation. Validate the new channel policy, transmit
-power, AP-directed switches, key changes, sleep/wake and ordinary channel
-regression on hardware. See [hardware acceptance](docs/HARDWARE_ACCEPTANCE.md).
-Skywalk still needs its own station DFS and channel switch implementation.
-The AP performs CAC and radar detection. AP mode remains outside this scope.
-
-### Expanded Wi-Fi security
-
-- implement WPA1-Personal with only cipher suites that pass hardware and
-  security validation; include TKIP only if the RTL8822C path supports it safely;
-- implement WPA2-Enterprise/802.1X authentication and credential handling;
-- implement WPA3-Personal/SAE with required Protected Management Frames;
-- handle mixed transition advertisements without silently downgrading security;
-- add protocol fixtures, negative tests, and hardware acceptance for each
-  supported authentication and cipher combination.
-
-Unsupported or unvalidated cipher suites remain explicitly unavailable; WEP and
-security downgrade behavior are not part of this milestone.
-
-### Maintenance and hardware coverage
-
-- Share identical radio inputs and independently testable descriptor encoding
-  where both drivers have equivalent contracts.
-- Fix reproduced compatibility and stability problems and retain regression
-  coverage for the Ethernet driver.
-- Continue replacing register literals with named definitions tied to the
-  pinned Linux rtw88 reference.
-- Expand supported macOS, board, bandwidth, interrupt, and lifecycle coverage
-  based on runtime evidence.
 
 ## Release rule
 

@@ -1,21 +1,14 @@
 # RTL8822CSkywalk
 
-`RTL8822CSkywalk.kext` is the native Wi-Fi option introduced in
-RealtekRTL8822C v0.1.0. The development bundle version is `0.0.2` and its ID is
+`RTL8822CSkywalk.kext` is the native Wi-Fi driver for RealtekRTL8822C.
+The bundle version is `0.0.2` and its ID is
 `org.flanydev.driver.RTL8822CSkywalk`. It presents the Realtek RTL8822CE
 (`10ec:c822`) through macOS's installed `IO80211Family` and
 `IOSkywalkFamily`. Wi-Fi control and network selection use the system menu
 and settings. `RealtekRTL8822CMenu` and `rtl8822cctl` are for the Ethernet
 kext.
 
-## Experimental changes for v0.1.1
-
-RealtekRTL8822C v0.1.1 includes Skywalk 0.0.2 for macOS 15. On `24H350`,
-Debug testing confirmed WPA2-Personal on both bands at HT20. A later build
-carried 2.4 GHz traffic at HT40 with short GI, two streams and Block Ack.
-That build refused channel 40 before authentication when macOS sent no
-country update. The new fallback fixes admission in host tests. Hardware
-qualification of the corrected profiles and 5 GHz VHT80 is pending.
+## Station operation
 
 | Band | Primary channels in the station plan | Maximum negotiated operation |
 |---|---|---|
@@ -27,8 +20,9 @@ qualification of the corrected profiles and 5 GHz VHT80 is pending.
 **Choose the country of operation.** The system Wi-Fi country takes priority
 when macOS issues a device SET. On `24H350`, airportd can compute a country
 without sending that request. The fallback order is `SKYWALK_REGION`, a
-recognized EFUSE country, then US. For Russia, run
-`make all SKYWALK_REGION=RU` and keep the same flag for subsequent checks.
+recognized EFUSE country, then US. To set the build fallback explicitly
+for operation in the United States, run `make all SKYWALK_REGION=US` and
+keep the same flag for subsequent checks.
 An explicit `00` permits TX only on channels 1–11 and retains passive
 scanning on the other listed channels. Use the card indoors and verify
 local channel and power restrictions. DFS TX and channel-switch following
@@ -68,6 +62,14 @@ or a relevant peer rejection. On 24H350 two manual tests with a wrong
 passphrase of valid length returned −3925 and triggered the system password
 prompt. A local format error can produce −3900 before WCL contacts the
 driver. The driver cannot change that dialog.
+
+## Hardware validation
+
+Skywalk 0.0.2 Debug was tested on `24H350` with WPA2-Personal at HT20 on
+both bands and with protected 2.4 GHz traffic at HT40 using short GI, two
+streams, and Block Ack. Full profile testing with the corrected country
+fallback, 5 GHz VHT80, key rotation under load, and power recovery remains
+pending.
 
 On a clean boot check the applied country, the WCL channel list and the
 negotiated primary, center, rate mask and width. Repeat during a connected

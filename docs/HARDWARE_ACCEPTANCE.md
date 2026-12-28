@@ -2,7 +2,7 @@
 
 This procedure covers scan and association, queue and DMA progress, and
 lifecycle behavior across 2.4 GHz HT20 and 5 GHz VHT80. For native Wi-Fi,
-use the [Skywalk qualification scope](../SKYWALK.md#experimental-changes-for-v011).
+use the [Skywalk hardware validation guide](../SKYWALK.md#hardware-validation).
 
 See [Ethernet architecture](ARCHITECTURE.md#bluetooth-coexistence) for the
 scope of Bluetooth coexistence.
@@ -92,7 +92,7 @@ upgrade a hidden entry without a subsequent beacon erasing its SSID. Confirm
 that the scan plan reaches channels 12/13 and 52–144 passively. Confirm
 that only eligible networks are selectable. Channel 165 must remain 20 MHz.
 
-### Experimental Ethernet DFS station matrix
+### Ethernet DFS station matrix
 
 Use a controlled, locally permitted access point and confirm the actual
 country and indoor restrictions. Run the following with both profiles.

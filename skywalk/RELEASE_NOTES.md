@@ -1,4 +1,4 @@
-# RTL8822CSkywalk v0.0.2 release candidate
+# RTL8822CSkywalk v0.0.2
 
 RealtekRTL8822C v0.1.1 includes Skywalk 0.0.2 for macOS 15. On `24H350`,
 Debug testing confirmed WPA2-Personal on both bands at HT20. A later build
@@ -17,8 +17,9 @@ qualification of the corrected profiles and 5 GHz VHT80 is pending.
 **Choose the country of operation.** The system Wi-Fi country takes priority
 when macOS issues a device SET. On `24H350`, airportd can compute a country
 without sending that request. The fallback order is `SKYWALK_REGION`, a
-recognized EFUSE country, then US. For Russia, run
-`make all SKYWALK_REGION=RU` and keep the same flag for subsequent checks.
+recognized EFUSE country, then US. To set the fallback explicitly for
+operation in the United States, use `make all SKYWALK_REGION=US` and keep
+the same flag for subsequent checks.
 An explicit `00` permits TX only on channels 1–11 and retains passive
 scanning on the other listed channels. Use the card indoors and verify
 local channel and power restrictions. DFS TX and channel-switch following

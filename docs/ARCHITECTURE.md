@@ -144,9 +144,9 @@ OFDM uses the primary 20, HT includes the containing 40 and VHT includes
 80 MHz where applicable. Missing entries block that width. RFE 5 uses its
 own table and Linux domain alternatives. Other supported boards use type 0.
 The station tries narrower valid widths and verifies each programmed TXAGC
-section via the report mux. For example, the RU profile permits indoor
-52–64 and 132–144 by frequency. The type 0 ETSI table lacks channel 144 and
-center 138, which excludes 144 and 80 MHz operation across 132–144.
+section via the report mux. For example, the US profile and FCC table allow
+an 80 MHz DFS block spanning channels 100–112 with center channel 106. All
+four occupied channels are subject to the selected region and AP constraints.
 
 The station requires a fresh observation and a matching post-calibration
 beacon before DFS authentication. The RX producer index captured after
